@@ -9,7 +9,7 @@ import javax.microedition.lcdui.Image;
  */
 public class World {
     public static final int TS = 16, MAXDOORS = 2048, MINI = 8;
-    public static final int CITY = 0, FOREST = 1;
+    public static final int CITY = 0, FOREST = 1, GREEN = 2;
 
     public static final int GRASS = 0, PATH = 1, SIDEWALK = 2, ROAD = 3, ROAD_VY = 4, ROAD_HY = 5,
             ROAD_VW = 6, ROAD_HW = 7, ZEBRA_V = 8, ZEBRA_H = 9, PARKING = 10, PARK_LINE = 11,
@@ -44,6 +44,7 @@ public class World {
     private static final int[] HW = {8, 12, 9, 9, 16};
 
     public final int area, mw, mh;
+    public boolean calm = false;   // Green Quarter: pedestrians ignore Killer
     private final short[] map;
     private final boolean[] solidT = new boolean[1024];
     private final Image[] tiles = new Image[1024];
@@ -84,7 +85,11 @@ public class World {
                 LILY, CLIFF, CLIFF_B, WATERFALL, FOAM};
         for (int i = 0; i < hard.length; i++) solidT[hard[i]] = true;
         if (area == FOREST) generateForest();
-        else generate();
+        else if (area == GREEN) {
+            calm = true;
+            GreenCity.generate(map, mw, mh, 4242L);
+            addSign("GREEN QUARTER", 12 * TS, 157 * TS, 0x2E6B3A);
+        } else generate();
     }
 
     public int tileAt(int tx, int ty) {
@@ -115,6 +120,7 @@ public class World {
 
     public String districtName(int px, int py) {
         if (area == FOREST) return forestName(px / TS, py / TS);
+        if (area == GREEN) return "Green Quarter";
         return cityDistrict(px, py);
     }
 
@@ -1040,6 +1046,7 @@ public class World {
             if (ty % 6 < 4) set(320, ty, ROAD_VY);
         }
         addSign("BLACKWOOD FOREST", 310 * TS, 336 * TS, 0x1E4A2E);
+        addSign("GREEN QUARTER", (mw - 12) * TS, 157 * TS, 0x2E6B3A);
     }
 
     public int[] startPoint() {
@@ -1048,15 +1055,25 @@ public class World {
 
     public int[] entryPoint() {
         if (area == FOREST) return new int[] {160 * TS + 8, 14 * TS};
+        if (area == GREEN) return new int[] {4 * TS + 8, 165 * TS + 8};
         return new int[] {320 * TS + 8, (mh - 12) * TS};
+    }
+
+    /** Where Killer appears when he comes in from another area. */
+    public int[] entryFrom(int from) {
+        if (area == CITY && from == GREEN) return new int[] {634 * TS + 8, 165 * TS + 8};
+        return entryPoint();
     }
 
     public int exitAt(int px, int py) {
         int tx = px / TS, ty = py / TS;
         if (area == CITY) {
             if (ty >= mh - 3 && tx >= 316 && tx <= 324) return FOREST;
-        } else if (ty <= 2 && tx >= 154 && tx <= 166) {
-            return CITY;
+            if (tx >= mw - 3 && ty >= 161 && ty <= 169) return GREEN;   // east gate to the Green Quarter
+        } else if (area == FOREST) {
+            if (ty <= 2 && tx >= 154 && tx <= 166) return CITY;
+        } else if (area == GREEN) {
+            if (tx <= 2 && ty >= 161 && ty <= 169) return CITY;         // west gate back to town
         }
         return -1;
     }

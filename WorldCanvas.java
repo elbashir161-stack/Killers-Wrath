@@ -12,11 +12,12 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     private final SkidMarks skids = new SkidMarks();
     private final Font font = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL);
 
-    private World world, city, forest;
-    private VehicleManager vehicles, cityVeh, forestVeh;
-    private NpcManager npcs, cityNpcs, forestNpcs;
-    private Image mini, cityMini, forestMini;
-    private PigeonManager pigeons, cityPigeons, forestPigeons;
+    private World world, city, forest, green;
+    private VehicleManager vehicles, cityVeh, forestVeh, greenVeh;
+    private NpcManager npcs, cityNpcs, forestNpcs, greenNpcs;
+    private Image mini, cityMini, forestMini, greenMini;
+    private PigeonManager pigeons, cityPigeons, forestPigeons, greenPigeons;
+    private Critters greenCritters;
 
     private Thread thread;
     private volatile boolean running = false;
@@ -58,7 +59,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
         NpcSprites.init();
         int area = (save != null) ? save.area : World.CITY;
         World w = new World(area);
-        if (area == World.CITY) city = w; else forest = w;
+        storeWorld(area, w);
         int sx, sy;
         boolean starters = true;
         if (save != null) {
@@ -78,26 +79,39 @@ public class WorldCanvas extends GameCanvas implements Runnable {
         use(w);
     }
 
+    private World worldFor(int a) {
+        return (a == World.FOREST) ? forest : (a == World.GREEN) ? green : city;
+    }
+
+    private void storeWorld(int a, World w) {
+        if (a == World.FOREST) forest = w;
+        else if (a == World.GREEN) green = w;
+        else city = w;
+    }
+
     private void attach(World w, boolean starters) {
         boolean isCity = (w.area == World.CITY);
+        boolean isGreen = (w.area == World.GREEN);
         VehicleManager vm = new VehicleManager(w, player, isCity ? 56 : 0, isCity && starters, isCity ? 14 : 0);
         w.vehicles = vm;
-        NpcManager nm = new NpcManager(w, player, isCity ? 36 : 0);
+        NpcManager nm = new NpcManager(w, player, isCity ? 36 : isGreen ? 30 : 0);
         w.npcs = nm;
         nm.kills = kills;
         Image mm = w.buildMinimap();
-        PigeonManager pm = new PigeonManager(w, player, isCity ? 14 : 0);
+        PigeonManager pm = new PigeonManager(w, player, isCity ? 14 : isGreen ? 10 : 0);
+        if (isGreen) greenCritters = new Critters(w);
         if (isCity) { cityVeh = vm; cityNpcs = nm; cityMini = mm; cityPigeons = pm; }
+        else if (isGreen) { greenVeh = vm; greenNpcs = nm; greenMini = mm; greenPigeons = pm; }
         else { forestVeh = vm; forestNpcs = nm; forestMini = mm; forestPigeons = pm; }
     }
 
     private void use(World w) {
         world = w;
-        boolean isCity = (w.area == World.CITY);
-        vehicles = isCity ? cityVeh : forestVeh;
-        npcs = isCity ? cityNpcs : forestNpcs;
-        mini = isCity ? cityMini : forestMini;
-        pigeons = isCity ? cityPigeons : forestPigeons;
+        int a = w.area;
+        vehicles = (a == World.CITY) ? cityVeh : (a == World.GREEN) ? greenVeh : forestVeh;
+        npcs = (a == World.CITY) ? cityNpcs : (a == World.GREEN) ? greenNpcs : forestNpcs;
+        mini = (a == World.CITY) ? cityMini : (a == World.GREEN) ? greenMini : forestMini;
+        pigeons = (a == World.CITY) ? cityPigeons : (a == World.GREEN) ? greenPigeons : forestPigeons;
         npcs.kills = kills;
         skids.clear();
         district = w.districtName(player.x, player.y);
@@ -111,17 +125,19 @@ public class WorldCanvas extends GameCanvas implements Runnable {
             driving.sp = 0;
             driving = null;
         }
-        World tw = (target == World.FOREST) ? forest : city;
+        World tw = worldFor(target);
         boolean created = false;
         if (tw == null) {
             tw = new World(target);
-            if (target == World.FOREST) forest = tw; else city = tw;
+            storeWorld(target, tw);
             created = true;
         }
-        int[] e = tw.entryPoint();
+        int[] e = tw.entryFrom(world.area);
         player.x = e[0];
         player.y = e[1];
-        player.dir = (target == World.FOREST) ? Sprites.DOWN : Sprites.UP;
+        if (target == World.FOREST) player.dir = Sprites.DOWN;
+        else if (target == World.GREEN) player.dir = Sprites.RIGHT;
+        else player.dir = (world.area == World.GREEN) ? Sprites.LEFT : Sprites.UP;
         if (created) attach(tw, false);
         use(tw);
     }
@@ -236,7 +252,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     private String slotText(int i) {
         SaveData d = SaveManager.load(i);
         if (!d.used) return "Slot " + (i + 1) + ": empty";
-        String where = (d.area == World.FOREST) ? "Blackwood Forest" : World.cityDistrict(d.px, d.py);
+        String where = (d.area == World.FOREST) ? "Blackwood Forest" : (d.area == World.GREEN) ? "Green Quarter" : World.cityDistrict(d.px, d.py);
         return "Slot " + (i + 1) + ": " + clock(d.playTicks) + "  " + where;
     }
 
@@ -316,6 +332,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
                     if (driving != null) npcs.vehicleHit(driving);
                     vehicles.updateTraffic(npcs, player, driving == null);
                     pigeons.update(player, driving);
+                    if (world.area == World.GREEN && greenCritters != null) greenCritters.update();
                     ticks++;
                     played++;
                     autoT++;
@@ -503,6 +520,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
             }
         }
         pigeons.drawFlying(g, camX, camY, sw, sh);
+        if (world.area == World.GREEN && greenCritters != null) greenCritters.draw(g, camX, camY);
         npcs.drawBubbles(g, font, camX, camY);
 
         g.setFont(font);
@@ -561,7 +579,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
             g.fillRect(0, 0, sw, sh);
             g.setColor(0xC41818);
             g.setFont(font);
-            g.drawString(transArea == World.FOREST ? "BLACKWOOD FOREST" : "THE CITY",
+            g.drawString(transArea == World.FOREST ? "BLACKWOOD FOREST" : transArea == World.GREEN ? "GREEN QUARTER" : "THE CITY",
                     sw / 2, sh / 2 - font.getHeight() / 2, Graphics.TOP | Graphics.HCENTER);
             g.setColor(0x8A9A8E);
             g.drawString("Loading...", sw / 2, sh / 2 + font.getHeight(), Graphics.TOP | Graphics.HCENTER);
@@ -601,7 +619,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
         int dotY = my + (player.y / (World.TS * World.MINI)) * sc;
         g.fillRect(dotX - 1, dotY - 1, 3, 3);
         g.setColor(0xE8C23A);
-        g.drawString(world.area == World.FOREST ? "BLACKWOOD FOREST - MAP" : "THE CITY - MAP", sw / 2, 2, Graphics.TOP | Graphics.HCENTER);
+        g.drawString(world.area == World.FOREST ? "BLACKWOOD FOREST - MAP" : world.area == World.GREEN ? "GREEN QUARTER - MAP" : "THE CITY - MAP", sw / 2, 2, Graphics.TOP | Graphics.HCENTER);
         g.setColor(0xFFFFFF);
         g.drawString(district, sw / 2, sh - font.getHeight() - 2, Graphics.TOP | Graphics.HCENTER);
         g.setColor(0xAAAAAA);

@@ -121,6 +121,7 @@ public class NpcManager {
     }
 
     public void panicNear(int x, int y, int fx, int fy) {
+        if (world.calm) return;
         for (int i = 0; i < npcs.length; i++) {
             Npc n = npcs[i];
             if ((n.state != Npc.NORMAL && n.state != Npc.STAND) || n.personality == Npc.P_BRAVE) continue;
@@ -130,6 +131,7 @@ public class NpcManager {
     }
 
     public void hear(Npc s) {
+        if (world.calm) return;
         for (int i = 0; i < npcs.length; i++) {
             Npc n = npcs[i];
             if (n == s || n.state != Npc.NORMAL || n.personality == Npc.P_BRAVE) continue;
