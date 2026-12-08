@@ -56,6 +56,10 @@ public class SpriteKit {
         float lk = 25f, la = 30f, rk = 25f, ra = 30f;
         if (f == 1) { lk = 24.2f; la = 28.6f; rk = 25.4f; ra = 30.4f; }
         if (f == 2) { rk = 24.2f; ra = 28.6f; lk = 25.4f; la = 30.4f; }
+        // running poses (3 = left foot forward, 4 = airborne, 5 = right foot forward)
+        if (f == 3) { lk = 23.4f; la = 27.6f; rk = 26.4f; ra = 31.2f; }
+        if (f == 4) { lk = 23.6f; la = 27.8f; rk = 23.6f; ra = 27.8f; }
+        if (f == 5) { rk = 23.4f; ra = 27.6f; lk = 26.4f; la = 31.2f; }
         int legC = female ? skin : pants;
         capsule(p, 10.4f, 19.5f, 10.3f, lk, 1.5f, legC);
         capsule(p, 10.3f, lk, 10.3f, la, 1.35f, legC);
@@ -83,7 +87,7 @@ public class SpriteKit {
         }
 
         // arms swing opposite to the legs
-        float sw = (f == 1) ? -0.9f : (f == 2 ? 0.9f : 0f);
+        float sw = (f == 1) ? -0.9f : (f == 2 ? 0.9f : (f == 3 ? -2.0f : (f == 5 ? 2.0f : 0f)));
         arm(p, 6.7f, 11.2f, 6.1f, 15.4f + sw * 0.5f, 6.4f, 19.0f + sw);
         arm(p, 17.3f, 11.2f, 17.9f, 15.4f - sw * 0.5f, 17.6f, 19.0f - sw);
 
@@ -135,16 +139,18 @@ public class SpriteKit {
     // ---------------- side (facing right) ----------------
 
     private static void side(int[] p, int f) {
-        float s = (f == 1) ? 1f : (f == 2 ? -1f : 0f);
+        float s = (f == 1) ? 1f : (f == 2 ? -1f : (f == 3 ? 1.6f : (f == 5 ? -1.6f : 0f)));
         int legC = female ? skin : pants;
         int legFar = adj(legC, 78);
         int slFar = adj(sleeve, 78);
 
         // far arm and far leg (behind the body)
         arm2(p, 12f, 11.2f, 12f - s * 1.3f, 15.4f, 12f - s * 2.6f, 19.0f, slFar);
-        float fkx = 11.8f - s * 1.5f, fax = 11.8f - s * 3.0f, fay = (-s >= 0) ? 30.2f : 29.2f;
-        capsule(p, 12f, 19.5f, fkx, 25f, 1.45f, legFar);
-        capsule(p, fkx, 25f, fax, fay, 1.3f, legFar);
+        float fkx = 11.8f - s * 1.5f, fax = 11.8f - s * 3.0f;
+        float fkn = (-s > 0 || f == 4) ? 23.0f : 25f;     // running: knee lifted on the forward leg
+        float fay = (f >= 3) ? runFoot(-s) : ((-s >= 0) ? 30.2f : 29.2f);
+        capsule(p, 12f, 19.5f, fkx, fkn, 1.45f, legFar);
+        capsule(p, fkx, fkn, fax, fay, 1.3f, legFar);
         ellipse(p, fax + 1.3f, fay + 1.1f, 2.7f, 1.2f, adj(SHOE, 80), false);
 
         // torso
@@ -159,9 +165,11 @@ public class SpriteKit {
         rect(p, 11, 8, 2, 2, skinD);
 
         // near leg
-        float nkx = 12.2f + s * 1.5f, nax = 12.2f + s * 3.0f, nay = (s >= 0) ? 30.2f : 29.2f;
-        capsule(p, 12f, 19.5f, nkx, 25f, 1.5f, legC);
-        capsule(p, nkx, 25f, nax, nay, 1.35f, legC);
+        float nkx = 12.2f + s * 1.5f, nax = 12.2f + s * 3.0f;
+        float nkn = (s > 0 || f == 4) ? 23.0f : 25f;
+        float nay = (f >= 3) ? runFoot(s) : ((s >= 0) ? 30.2f : 29.2f);
+        capsule(p, 12f, 19.5f, nkx, nkn, 1.5f, legC);
+        capsule(p, nkx, nkn, nax, nay, 1.35f, legC);
         ellipse(p, nax + 1.3f, nay + 1.1f, 2.7f, 1.2f, SHOE, true);
 
         // head
@@ -187,6 +195,11 @@ public class SpriteKit {
 
         // near arm
         arm2(p, 12f, 11.2f, 12f + s * 1.3f, 15.4f, 12f + s * 2.6f, 19.0f, sleeve);
+    }
+
+    /** Foot height for a running stride: forward foot lifted, back foot reaching down. */
+    private static float runFoot(float s) {
+        return (s > 0) ? 28.8f : (s < 0 ? 31.0f : 29.6f);
     }
 
     // ---------------- parts ----------------

@@ -3,7 +3,8 @@ import javax.microedition.lcdui.game.GameCanvas;
 
 /** Killer. (x, y) is the point between his feet in world pixels. */
 public class Player {
-    private static final int[] CYCLE = {1, 0, 2, 0};
+    private static final int[] CYCLE = {1, 0, 2, 0};       // walk frames
+    private static final int[] RUN_CYCLE = {3, 4, 5, 4};   // run frames
 
     public int x, y;
     public int dir = Sprites.DOWN;
@@ -38,7 +39,7 @@ public class Player {
 
         animTick++;
         int rate = running ? 2 : 4;
-        frame = CYCLE[(animTick / rate) % 4];
+        frame = running ? RUN_CYCLE[(animTick / rate) % 4] : CYCLE[(animTick / rate) % 4];
     }
 
     private void move(int dx, int dy, int steps, World w) {

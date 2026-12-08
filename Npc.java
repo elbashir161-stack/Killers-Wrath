@@ -17,6 +17,7 @@ public class Npc {
     public static final int P_NORMAL = 0, P_COWARD = 1, P_FROZEN = 2, P_BRAVE = 3, P_PANIC = 4;
 
     private static final int[] CYCLE = {1, 0, 2, 0};   // walk animation frames
+    private static final int[] RUN_CYCLE = {3, 4, 5, 4}; // run animation frames
     private static final int STROLL_RADIUS = 30;       // tiles from home
 
     public int x, y, dir, frame, state, personality, look;
@@ -241,7 +242,7 @@ public class Npc {
     private void startFlee(World w, int ticks, boolean fast) {
         state = FLEEING;
         timer = ticks;
-        speed = fast ? 2 : 1;
+        speed = fast ? 3 : 2;      // people who are scared run; panicking people run fastest
         hasTarget = false;
         doorIdx = -1;
         if (mgr != null && personality != P_BRAVE) {
@@ -258,7 +259,7 @@ public class Npc {
             calm(40);
             return;
         }
-        frame = CYCLE[(animTick++ / 3) % 4];
+        frame = RUN_CYCLE[(animTick++ / 2) % 4];
         for (int s = 0; s < speed; s++) {
             if (doorIdx >= 0 && mgr != null) {
                 int dx = mgr.doorX[doorIdx] - x, dy = mgr.doorY[doorIdx] - y;

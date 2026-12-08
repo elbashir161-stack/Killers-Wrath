@@ -57,13 +57,13 @@ public class NpcSprites {
 
     public static void init() {
         if (looks != null) return;
-        looks = new Image[LOOKS][4][3];
-        kids = new Image[KIDS][4][3];
+        looks = new Image[LOOKS][4][6];
+        kids = new Image[KIDS][4][6];
         dead = new Image[LOOKS][2];
         deadKid = new Image[KIDS][2];
         for (int k = 0; k < LOOKS; k++) {
             for (int d = 0; d < 4; d++) {
-                for (int f = 0; f < 3; f++) {
+                for (int f = 0; f < 6; f++) {
                     int[] px = SpriteKit.build(d, f, SK[A_SKIN[k]], A_HAIR[k], A_STYLE[k], A_SHIRT[k], A_PANTS[k], A_FEM[k], false);
                     px = Outfits.apply(px, d, A_EX[k], A_HAIR[k], A_ACC[k], SK[A_SKIN[k]]);
                     looks[k][d][f] = Image.createRGBImage(px, W, H, true);
@@ -74,7 +74,7 @@ public class NpcSprites {
         for (int k = 0; k < KIDS; k++) {
             int kw = W * K_SCALE[k] / 100, kh = H * K_SCALE[k] / 100;
             for (int d = 0; d < 4; d++) {
-                for (int f = 0; f < 3; f++) {
+                for (int f = 0; f < 6; f++) {
                     int[] px = SpriteKit.build(d, f, SK[K_SKIN[k]], K_HAIR[k], K_STYLE[k], K_SHIRT[k], K_PANTS[k], K_FEM[k], false);
                     px = Outfits.apply(px, d, K_EX[k], K_HAIR[k], K_ACC[k], SK[K_SKIN[k]]);
                     int[] sp = scale(px, kw, kh);
