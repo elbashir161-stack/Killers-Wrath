@@ -2,12 +2,12 @@ import java.util.Hashtable;
 import javax.microedition.lcdui.Image;
 
 /**
- * Procedural pixel-art portraits for the dialogue box: one face per character, with expressions.
- * A portrait is drawn at 36 x 36 and scaled up 2x to 72 x 72. Pictures are cached.
+ * Dialogue portraits, drawn at full size (72 x 72) with curves, soft shading from the upper left,
+ * and fine details: eyes with irises and highlights, brows, a nose, lips, hair strands and ears.
+ * Expressions change the eyes, brows and mouth. Pictures are cached.
  */
 public final class Portrait {
     public static final int SIZE = 72;
-    private static final int S = 36;
     private static final Hashtable cache = new Hashtable();
 
     public static Image get(String who, String expr) {
@@ -20,152 +20,301 @@ public final class Portrait {
         return im;
     }
 
-    // character appearance: skin, hair, hair style (0 short, 1 spiky, 2 long, 3 buzz),
-    // shirt, tie (0 for none), background, suit flag, glasses flag
-    private static final int[][] LOOK = {
-        // jade (player)
-        {0x8A5232, 0x141414, 0, 0xF4F4F4, 0x1E2A4A, 0x2A3F78, 0, 0},
-        // mr davies
-        {0x7A4A2C, 0x111111, 0, 0xF0F0F0, 0xB02020, 0x3A4C7E, 1, 1},
-        // maya
-        {0x9A6A44, 0x1A1010, 2, 0xF4F4F4, 0, 0x3E4A7A, 0, 0},
-        // priya
-        {0xC8906A, 0x1A1210, 2, 0x9A4A6A, 0, 0x3A4E6E, 0, 0},
-        // tom
-        {0xB07850, 0x6A4020, 1, 0x8A9AAA, 0, 0x3A4A6A, 0, 0},
-        // jamie
-        {0x6A4028, 0x0E0E0E, 3, 0xF4F4F4, 0x1E2A4A, 0x2A3F78, 0, 0},
-    };
+    // skin, hair, hair style (0 short, 1 spiky, 2 long, 3 buzz), shirt, tie (0 none), background top,
+    // background bottom, suit flag, glasses flag
     private static final String[] NAMES = {"jade", "mr_davies", "maya", "priya", "tom", "jamie"};
+    private static final int[][] LOOK = {
+        {0x9A6440, 0x161412, 0, 0xF2F2EE, 0x1E2A4A, 0x2E4A88, 0x18285A, 0, 0},
+        {0x845236, 0x121010, 0, 0xEEEEEA, 0xB02420, 0x3E5088, 0x1C2C60, 1, 1},
+        {0xA87450, 0x1E1412, 2, 0xF2F2EE, 0, 0x44528A, 0x1E2A64, 0, 0},
+        {0xD0A07A, 0x1E1614, 2, 0x9A4A6E, 0, 0x3E5278, 0x1E2C58, 0, 0},
+        {0xB88258, 0x6A4422, 1, 0x8C9CAE, 0, 0x3E4E72, 0x1E2C56, 0, 0},
+        {0x7A4C30, 0x0E0E0E, 3, 0xF2F2EE, 0x1E2A4A, 0x2E4A88, 0x18285A, 0, 0},
+    };
 
     private static int[] lookOf(String who) {
         for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(who)) return LOOK[i];
-        return new int[] {0xA07050, 0x222222, 0, 0xF4F4F4, 0x333333, 0x3A4C7E, 0, 0};
+        return new int[] {0xA8785A, 0x222222, 0, 0xF2F2EE, 0x333333, 0x3E5088, 0x1C2C60, 0, 0};
     }
+
+    // ---- drawing helpers ----
 
     private static void put(int[] p, int x, int y, int c) {
-        if (x >= 0 && y >= 0 && x < S && y < S) p[y * S + x] = 0xFF000000 | (c & 0xFFFFFF);
+        if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) p[y * SIZE + x] = 0xFF000000 | (c & 0xFFFFFF);
     }
 
-    private static void rect(int[] p, int x, int y, int w, int h, int c) {
-        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) put(p, x + i, y + j, c);
+    private static int mix(int a, int b, int t) {              // t in 0..256, 0 = a, 256 = b
+        int r = (((a >> 16) & 255) * (256 - t) + ((b >> 16) & 255) * t) >> 8;
+        int g = (((a >> 8) & 255) * (256 - t) + ((b >> 8) & 255) * t) >> 8;
+        int bl = ((a & 255) * (256 - t) + (b & 255) * t) >> 8;
+        return (r << 16) | (g << 8) | bl;
     }
+
+    private static int light(int c, int amount) {              // amount: -100..100
+        return amount >= 0 ? mix(c, 0xFFFFFF, amount * 2) : mix(c, 0x000000, -amount * 2);
+    }
+
+    /** Filled ellipse with edge shading: lit on the upper left, shadowed on the lower right. */
+    private static void shadedEllipse(int[] p, float cx, float cy, float rx, float ry, int c, int shadeAmt) {
+        for (int y = (int) (cy - ry) - 1; y <= cy + ry + 1; y++) {
+            for (int x = (int) (cx - rx) - 1; x <= cx + rx + 1; x++) {
+                float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry;
+                float d = dx * dx + dy * dy;
+                if (d > 1f) continue;
+                float lit = (-dx * 0.35f - dy * 0.45f) * 40f;   // light from the upper left
+                int amt = (int) (lit - shadeAmt * d * d);
+                put(p, x, y, light(c, amt));
+            }
+        }
+    }
+
+    private static void ellipseRing(int[] p, float cx, float cy, float rx, float ry, int c) {
+        for (int y = (int) (cy - ry) - 1; y <= cy + ry + 1; y++) {
+            for (int x = (int) (cx - rx) - 1; x <= cx + rx + 1; x++) {
+                float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry;
+                float d = dx * dx + dy * dy;
+                if (d <= 1f && d >= 0.62f) put(p, x, y, c);
+            }
+        }
+    }
+
+    private static void line(int[] p, int x0, int y0, int x1, int y1, int c) {
+        int dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+        for (int n = 0; n < 400; n++) {
+            put(p, x0, y0, c);
+            if (x0 == x1 && y0 == y1) break;
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+    }
+
+    private static void thick(int[] p, int x0, int y0, int x1, int y1, int c) {
+        line(p, x0, y0, x1, y1, c);
+        line(p, x0, y0 + 1, x1, y1 + 1, c);
+    }
+
+    // ---- building a portrait ----
 
     private static Image build(String who, String expr) {
         int[] L = lookOf(who);
-        int skin = L[0], hair = L[1], style = L[2], shirt = L[3], tie = L[4], bg = L[5];
-        boolean suit = L[6] == 1, glasses = L[7] == 1;
-        int[] p = new int[S * S];
-        rect(p, 0, 0, S, S, bg);
+        int skin = L[0], hair = L[1], style = L[2], shirt = L[3], tie = L[4];
+        int bgTop = L[5], bgBot = L[6];
+        boolean suit = L[7] == 1, glasses = L[8] == 1;
+        int[] p = new int[SIZE * SIZE];
+
+        // background: soft vertical gradient
+        for (int y = 0; y < SIZE; y++) {
+            int c = mix(bgTop, bgBot, y * 256 / SIZE);
+            for (int x = 0; x < SIZE; x++) p[y * SIZE + x] = 0xFF000000 | c;
+        }
+
+        // long hair falls behind the head and shoulders
+        if (style == 2) shadedEllipse(p, 36, 44, 24, 30, hair, 30);
 
         // shoulders and shirt
-        int shirtC = suit ? 0x2E3848 : shirt;
-        for (int y = 26; y < S; y++) {
-            int half = 13 + (y - 26) / 2;
-            for (int x = 18 - half; x <= 18 + half; x++) put(p, x, y, shirtC);
-        }
+        int shirtC = suit ? 0x2C3646 : shirt;
+        shadedEllipse(p, 36, 92, 40, 36, shirtC, 35);
         if (suit) {
-            for (int y = 26; y < 31; y++) { put(p, 16, y, shirt); put(p, 17, y, shirt); put(p, 18, y, shirt); put(p, 19, y, shirt); put(p, 20, y, shirt); }
+            // lapels: two narrow shapes either side of the shirt front
+            for (int i = 0; i < 12; i++) {
+                line(p, 30 - i / 2, 58 + i, 24, 66 + i, light(0x2C3646, -25));
+                line(p, 42 + i / 2, 58 + i, 48, 66 + i, light(0x2C3646, -25));
+            }
+            for (int y = 60; y < 72; y++) for (int x = 31; x <= 41; x++) put(p, x, y, shirt);
         } else {
-            for (int y = 26; y < 29; y++) { put(p, 16, y, shirt); put(p, 20, y, shirt); }
+            // collar: a soft V in the shirt colour, with a shadowed inner edge
+            for (int y = 56; y < 68; y++) {
+                int half = (y - 56) / 2 + 3;
+                for (int x = 36 - half; x <= 36 + half; x++) put(p, x, y, light(shirt, -18));
+            }
+            thick(p, 30, 56, 36, 66, light(shirt, -40));
+            thick(p, 42, 56, 36, 66, light(shirt, -40));
         }
+
+        // tie: a tapered shape with a highlight line
         if (tie != 0) {
-            rect(p, 17, 28, 2, 6, tie);
-            put(p, 17, 34, tie); put(p, 18, 34, tie);
+            for (int y = 58; y < 74; y++) {
+                int half = 2 + (y - 58) / 8;
+                int knot = (y < 64) ? 1 : 0;
+                for (int x = 36 - half + knot; x <= 36 + half - knot; x++) put(p, x, y, tie);
+            }
+            line(p, 35, 66, 35, 72, light(tie, 35));
         }
 
         // neck
-        rect(p, 15, 23, 6, 4, shadow(skin));
+        shadedEllipse(p, 36, 56, 9, 10, light(skin, -15), 40);
 
-        // head: ellipse centred on (18, 15)
-        for (int y = 5; y <= 25; y++) {
-            for (int x = 9; x <= 27; x++) {
-                int dx = x - 18, dy = y - 15;
-                if (dx * dx * 100 + dy * dy * 64 <= 6400) put(p, x, y, skin);
-            }
-        }
-        // ears
-        put(p, 9, 14, shadow(skin)); put(p, 9, 15, shadow(skin)); put(p, 27, 14, shadow(skin)); put(p, 27, 15, shadow(skin));
-
-        // hair
-        if (style == 3) {
-            for (int y = 6; y <= 9; y++) for (int x = 10; x <= 26; x++) {
-                int dx = x - 18, dy = y - 9;
-                if (dx * dx * 4 + dy * dy * 16 <= 8 * 8 * 4) put(p, x, y, hair);
-            }
-        } else {
-            for (int y = 3; y <= 12; y++) for (int x = 8; x <= 28; x++) {
-                int dx = x - 18, dy = y - 11;
-                if (dx * dx * 16 + dy * dy * 25 <= 1600 && (y <= 11 || Math.abs(dx) >= 7)) put(p, x, y, hair);
-            }
-            if (style == 1) { put(p, 14, 2, hair); put(p, 18, 1, hair); put(p, 22, 2, hair); }
-        }
+        // long hair in front of the neck, at the sides
         if (style == 2) {
-            rect(p, 8, 11, 3, 14, hair);
-            rect(p, 25, 11, 3, 14, hair);
+            shadedEllipse(p, 16, 44, 4, 16, hair, 20);
+            shadedEllipse(p, 56, 44, 4, 16, hair, 20);
         }
 
-        // glasses
-        if (glasses) {
-            for (int x = 12; x <= 16; x++) { put(p, x, 14, 0x111111); put(p, x, 17, 0x111111); }
-            put(p, 12, 15, 0x111111); put(p, 16, 15, 0x111111); put(p, 12, 16, 0x111111); put(p, 16, 16, 0x111111);
-            for (int x = 20; x <= 24; x++) { put(p, x, 14, 0x111111); put(p, x, 17, 0x111111); }
-            put(p, 20, 15, 0x111111); put(p, 24, 15, 0x111111); put(p, 20, 16, 0x111111); put(p, 24, 16, 0x111111);
-            put(p, 17, 15, 0x111111); put(p, 18, 15, 0x111111); put(p, 19, 15, 0x111111);
+        // ears
+        shadedEllipse(p, 18.5f, 37, 3f, 5f, skin, 35);
+        shadedEllipse(p, 53.5f, 37, 3f, 5f, skin, 35);
+        put(p, 19, 37, light(skin, -45)); put(p, 53, 37, light(skin, -45));
+
+        // face: an oval with a narrower jaw, lit from the upper left
+        for (int y = 12; y < 60; y++) {
+            float jaw = (y > 44) ? (y - 44) * 0.35f : 0f;
+            for (int x = 14; x < 58; x++) {
+                float dx = (x + 0.5f - 36f) / (18f - jaw * 0.6f), dy = (y + 0.5f - 36f) / 24f;
+                float d = dx * dx + dy * dy;
+                if (d > 1f) continue;
+                float lit = (-dx * 0.30f - dy * 0.35f) * 45f;
+                put(p, x, y, light(skin, (int) (lit - d * d * 25f)));
+            }
         }
+        // cheek warmth, a soft shadow along the right edge
+        shadedEllipse(p, 29, 46, 6, 4, light(skin, 0), 0);
 
-        face(p, expr, skin);
-        return scale2(p);
-    }
-
-    private static void face(int[] p, String expr, int skin) {
-        int ink = 0x1A1210, white = 0xFFFFFF, mouthC = 0x6A2A22;
-        if (expr.equals("happy")) {
-            put(p, 13, 15, ink); put(p, 14, 14, ink); put(p, 15, 15, ink);
-            put(p, 21, 15, ink); put(p, 22, 14, ink); put(p, 23, 15, ink);
-            put(p, 15, 20, mouthC); put(p, 16, 21, mouthC); rect(p, 17, 21, 3, 1, mouthC); put(p, 20, 21, mouthC); put(p, 21, 20, mouthC);
-        } else if (expr.equals("angry")) {
-            put(p, 12, 12, ink); put(p, 13, 13, ink); put(p, 14, 13, ink); put(p, 15, 14, ink);
-            put(p, 24, 12, ink); put(p, 23, 13, ink); put(p, 22, 13, ink); put(p, 21, 14, ink);
-            rect(p, 14, 15, 2, 1, ink); rect(p, 21, 15, 2, 1, ink);
-            rect(p, 15, 22, 6, 1, mouthC); put(p, 15, 23, mouthC); put(p, 20, 23, mouthC);
-        } else if (expr.equals("sad") || expr.equals("worried")) {
-            put(p, 12, 13, ink); put(p, 13, 12, ink); put(p, 14, 12, ink);
-            put(p, 24, 13, ink); put(p, 23, 12, ink); put(p, 22, 12, ink);
-            rect(p, 14, 15, 2, 2, ink); rect(p, 21, 15, 2, 2, ink);
-            put(p, 15, 22, mouthC); rect(p, 16, 21, 4, 1, mouthC); put(p, 20, 22, mouthC);
-            if (expr.equals("worried")) { put(p, 16, 22, mouthC); put(p, 19, 22, mouthC); }
-        } else if (expr.equals("surprised")) {
-            rect(p, 13, 13, 3, 3, white); rect(p, 14, 14, 1, 1, ink);
-            rect(p, 21, 13, 3, 3, white); rect(p, 22, 14, 1, 1, ink);
-            rect(p, 12, 11, 2, 1, ink); rect(p, 22, 11, 2, 1, ink);
-            rect(p, 17, 21, 3, 3, mouthC); rect(p, 18, 22, 1, 1, skin);
-        } else if (expr.equals("smirk")) {
-            put(p, 13, 11, ink); put(p, 14, 11, ink);
-            rect(p, 14, 15, 2, 2, ink); rect(p, 21, 15, 2, 1, ink);
-            rect(p, 15, 21, 5, 1, mouthC); put(p, 20, 20, mouthC); put(p, 21, 19, mouthC);
-        } else if (expr.equals("bored")) {
-            rect(p, 13, 13, 2, 1, ink); rect(p, 21, 13, 2, 1, ink);
-            rect(p, 14, 15, 2, 1, ink); rect(p, 21, 15, 2, 1, ink);
-            rect(p, 16, 21, 4, 1, mouthC);
+        // hair on top of the head
+        if (style == 0 || style == 2) {
+            for (int y = 8; y < 32; y++) {
+                for (int x = 12; x < 60; x++) {
+                    float dx = (x + 0.5f - 36f) / 20f, dy = (y + 0.5f - 30f) / 19f;
+                    float d = dx * dx + dy * dy;
+                    if (d > 1f || (y > 26 && d < 0.7f && Math.abs(dx) < 0.6f)) continue;
+                    // a sweep of fringe: the hair line dips in the middle
+                    float hairline = 27f - 4f * (1f - Math.abs(dx)) * (1f - Math.abs(dx));
+                    if (y > hairline && d < 0.9f) continue;
+                    put(p, x, y, light(hair, (int) (-dx * 18f - 12f * (y - 8) / 24f)));
+                }
+            }
+        } else if (style == 1) {
+            // short with upward tufts
+            for (int y = 10; y < 30; y++) for (int x = 14; x < 58; x++) {
+                float dx = (x + 0.5f - 36f) / 19f, dy = (y + 0.5f - 28f) / 16f;
+                if (dx * dx + dy * dy <= 1f && y < 26) put(p, x, y, light(hair, (int) (-dx * 15f - dy * 10f)));
+            }
+            for (int t = 0; t < 4; t++) {
+                int tx = 22 + t * 9;
+                line(p, tx, 12 + (t % 2), tx + 3, 4, hair);
+                line(p, tx + 1, 12 + (t % 2), tx + 4, 5, hair);
+            }
         } else {
-            // neutral
-            rect(p, 14, 14, 2, 2, ink); rect(p, 21, 14, 2, 2, ink);
-            put(p, 14, 14, white); put(p, 21, 14, white);
-            rect(p, 16, 21, 4, 1, mouthC);
+            // buzz cut: a dark cap with a fine texture
+            for (int y = 11; y < 26; y++) for (int x = 16; x < 56; x++) {
+                float dx = (x + 0.5f - 36f) / 20f, dy = (y + 0.5f - 24f) / 14f;
+                if (dx * dx + dy * dy <= 1f) put(p, x, y, light(hair, (int) (-dx * 15f - dy * 10f)));
+            }
         }
+
+        // glasses: thin frames around each eye
+        if (glasses) {
+            ellipseRing(p, 28, 35, 5.5f, 4f, 0x14141A);
+            ellipseRing(p, 44, 35, 5.5f, 4f, 0x14141A);
+            thick(p, 33, 34, 39, 34, 0x14141A);
+        }
+
+        face(p, expr, skin, hair);
+        return Image.createRGBImage(p, SIZE, SIZE, true);
     }
 
-    private static int shadow(int c) {
-        int r = ((c >> 16) & 255) * 85 / 100, g = ((c >> 8) & 255) * 85 / 100, b = (c & 255) * 85 / 100;
-        return (r << 16) | (g << 8) | b;
-    }
+    /** Brows, eyes, nose and mouth for one expression. */
+    private static void face(int[] p, String expr, int skin, int hair) {
+        int ink = 0x1C120E, sclera = 0xEFE8DC, iris = 0x4A2C1A, lip = 0x9A4A3E, lipDark = 0x6A2C26;
+        boolean happy = expr.equals("happy"), angry = expr.equals("angry");
+        boolean sad = expr.equals("sad") || expr.equals("worried");
+        boolean surprised = expr.equals("surprised"), smirk = expr.equals("smirk");
+        boolean bored = expr.equals("bored");
 
-    private static Image scale2(int[] p) {
-        int[] out = new int[SIZE * SIZE];
-        for (int y = 0; y < SIZE; y++)
-            for (int x = 0; x < SIZE; x++)
-                out[y * SIZE + x] = p[(y / 2) * S + (x / 2)];
-        return Image.createRGBImage(out, SIZE, SIZE, true);
+        // eyes
+        int eyeH = surprised ? 6 : happy ? 2 : bored ? 3 : 4;
+        int[] ex = {28, 44};
+        for (int i = 0; i < 2; i++) {
+            int cx = ex[i];
+            int cy = 35;
+            int half = (smirk && i == 1) ? 1 : (eyeH / 2);
+            for (int y = cy - half - 1; y <= cy + half + 1; y++) {
+                for (int x = cx - 4; x <= cx + 4; x++) {
+                    float dx = (x + 0.5f - cx) / 4.2f, dy = (y + 0.5f - cy) / (half + 0.5f);
+                    if (dx * dx + dy * dy <= 1f) put(p, x, y, sclera);
+                }
+            }
+            int ir = surprised ? 2 : 2;
+            for (int y = cy - ir; y <= cy + ir; y++)
+                for (int x = cx - ir; x <= cx + ir; x++)
+                    if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= ir * ir + 1) put(p, x, y, iris);
+            put(p, cx, cy, ink);
+            put(p, cx - 1, cy - 1, 0xFFFFFF);                  // highlight
+            // upper lid line
+            for (int x = cx - 4; x <= cx + 4; x++) put(p, x, cy - half - 1, ink);
+            if (angry) {                                        // lid pushed down over the top of the eye
+                for (int x = cx - 4; x <= cx + 4; x++) put(p, x, cy - half, skin);
+            }
+            if (bored) {                                        // heavy lids
+                for (int x = cx - 4; x <= cx + 4; x++) { put(p, x, cy - half, skin); put(p, x, cy - half - 1, ink); }
+            }
+            if (happy) {                                        // cheeks push the lower lid up
+                for (int x = cx - 4; x <= cx + 4; x++) put(p, x, cy + half, skin);
+            }
+        }
+
+        // brows: thick curves that angle in for anger, rise for surprise and sadness
+        int by = surprised ? 26 : 28;
+        if (angry) {
+            thick(p, 23, 27, 32, 30, hair);
+            thick(p, 40, 30, 49, 27, hair);
+        } else if (sad) {
+            thick(p, 23, 29, 32, 27, hair);
+            thick(p, 40, 27, 49, 29, hair);
+        } else if (smirk) {
+            thick(p, 23, by, 32, by - 1, hair);
+            thick(p, 40, by - 3, 49, by - 2, hair);
+        } else {
+            thick(p, 23, by, 32, by - 1, hair);
+            thick(p, 40, by - 1, 49, by, hair);
+        }
+
+        // nose: a shadow on the right side and two nostrils
+        line(p, 38, 38, 38, 44, light(skin, -25));
+        line(p, 37, 44, 39, 44, light(skin, -35));
+        put(p, 35, 45, light(skin, -50)); put(p, 38, 45, light(skin, -50));
+
+        // mouth
+        int mx = 36, my = 50;
+        if (surprised) {
+            for (int y = my - 3; y <= my + 3; y++)
+                for (int x = mx - 3; x <= mx + 3; x++) {
+                    float dx = (x - mx) / 3.2f, dy = (y - my) / 3.8f;
+                    float d = dx * dx + dy * dy;
+                    if (d <= 1f) put(p, x, y, d > 0.45f ? lipDark : 0x2A1410);
+                }
+        } else if (happy) {
+            for (int x = 29; x <= 43; x++) {
+                int dy = (x - mx) * (x - mx) / 22;
+                put(p, x, my - 1 + dy, lipDark);
+                put(p, x, my + dy, lip);
+            }
+            put(p, 30, my - 2, lipDark); put(p, 42, my - 2, lipDark);
+        } else if (sad) {
+            for (int x = 30; x <= 42; x++) {
+                int dy = -((x - mx) * (x - mx)) / 40 + 1;
+                put(p, x, my + 2 + dy, lipDark);
+                put(p, x, my + 3 + dy, lip);
+            }
+        } else if (angry) {
+            for (int x = 31; x <= 41; x++) { put(p, x, my, lipDark); put(p, x, my + 1, lip); }
+            put(p, 30, my + 1, lipDark); put(p, 42, my + 1, lipDark);
+        } else if (smirk) {
+            for (int x = 31; x <= 42; x++) {
+                int dy = (x > mx) ? -(x - mx) / 3 : 0;
+                put(p, x, my + dy, lipDark);
+                put(p, x, my + 1 + dy, lip);
+            }
+            put(p, 43, my - 2, lipDark);
+        } else if (bored) {
+            for (int x = 32; x <= 40; x++) { put(p, x, my, lipDark); put(p, x, my + 1, lip); }
+        } else {
+            // neutral: a closed, relaxed mouth with a soft curve
+            for (int x = 31; x <= 41; x++) {
+                int dy = (x - mx) * (x - mx) / 60;
+                put(p, x, my + dy, lipDark);
+                put(p, x, my + 1 + dy, lip);
+            }
+        }
     }
 }
