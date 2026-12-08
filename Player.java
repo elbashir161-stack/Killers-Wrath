@@ -12,6 +12,15 @@ public class Player {
     private int frame = 0;
     private int animTick = 0;
 
+    /** Double-tap a direction to run; running continues while that direction is held. */
+    private static final int DOUBLE_TAP_TICKS = 12;
+    private static final int[] DIR_BITS = {GameCanvas.UP_PRESSED, GameCanvas.DOWN_PRESSED,
+            GameCanvas.LEFT_PRESSED, GameCanvas.RIGHT_PRESSED};
+    private final int[] lastPress = {-1000, -1000, -1000, -1000};
+    private int prevKeys = 0;
+    private int tick = 0;
+    private int runDir = -1;   // direction currently running, or -1
+
     public Player(int x, int y) {
         this.x = x;
         this.y = y;
@@ -23,7 +32,18 @@ public class Player {
         if ((keys & GameCanvas.RIGHT_PRESSED) != 0) dx = 1;
         if ((keys & GameCanvas.UP_PRESSED) != 0) dy = -1;
         if ((keys & GameCanvas.DOWN_PRESSED) != 0) dy = 1;
-        running = (keys & GameCanvas.FIRE_PRESSED) != 0;
+        tick++;
+        for (int i = 0; i < 4; i++) {
+            boolean now = (keys & DIR_BITS[i]) != 0;
+            boolean was = (prevKeys & DIR_BITS[i]) != 0;
+            if (now && !was) {
+                if (tick - lastPress[i] <= DOUBLE_TAP_TICKS) runDir = i;
+                lastPress[i] = tick;
+            }
+            if (!now && was && runDir == i) runDir = -1;
+        }
+        prevKeys = keys;
+        running = runDir >= 0 && (keys & DIR_BITS[runDir]) != 0;
 
         if (dx == 0 && dy == 0) {
             frame = 0;

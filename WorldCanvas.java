@@ -542,7 +542,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
             line = (spd * 90 / 256) + " km/h" + (driving.sp < 0 ? " R" : "") + "   # = get out";
         } else if (vehicles.nearest(player.x, player.y, 40) != null)
             line = (vehicles.nearest(player.x, player.y, 40).occupants > 0) ? "Occupied - can't get in" : "# = get in";
-        else if (ticks < 150) line = "Arrows: move  FIRE: run  L: menu  1: map";
+        else if (ticks < 150) line = "Arrows: move  Double-tap: run  L: menu  1: map";
         if (line != null) {
             g.setColor(0x000000);
             g.fillRect(0, sh - font.getHeight() - 3, sw, font.getHeight() + 3);
