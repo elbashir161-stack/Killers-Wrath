@@ -254,8 +254,8 @@ public class WorldCanvas extends GameCanvas implements Runnable {
         attach(sch, false);
         use(sch);
         actors = new StageActors();
-        player.x = School.DOOR_X * World.TS + 8;
-        player.y = (School.DOOR_Y - 3) * World.TS + 12;
+        player.x = School.DOOR_X * World.TS + World.HALF;
+        player.y = (School.DOOR_Y - 3) * World.TS + World.FOOT;
         player.dir = Sprites.UP;
         storyScene = 1;
         story = new StoryRunner(Story.SCENE1);
@@ -292,7 +292,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     private int[] storyCamera() {
         if (story == null || actors == null) return null;
         if (story.camera.equals("room")) {
-            return new int[] {(School.W / 2) * World.TS + 8, (School.H / 2) * World.TS};
+            return new int[] {(School.W / 2) * World.TS + World.HALF, (School.H / 2) * World.TS};
         }
         return actors.pos(story.camera, story);
     }

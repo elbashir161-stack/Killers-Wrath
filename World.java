@@ -9,6 +9,8 @@ import javax.microedition.lcdui.Image;
  */
 public class World {
     public static final int TS = 16, MAXDOORS = 2048, MINI = 8;
+    /** Centre of a tile in pixels, and the foot line of a person standing in a tile. Both scale with TS. */
+    public static final int HALF = TS / 2, FOOT = TS * 3 / 4;
     public static final int CITY = 0, FOREST = 1, GREEN = 2, SCHOOL = 3;
 
     public static final int GRASS = 0, PATH = 1, SIDEWALK = 2, ROAD = 3, ROAD_VY = 4, ROAD_HY = 5,
@@ -207,7 +209,7 @@ public class World {
     }
 
     public int treeBaseY(int idx) {
-        return (idx / mw) * TS + 13;
+        return (idx / mw) * TS + FOOT + 1;
     }
 
     public void drawTree(Graphics g, int idx, int camX, int camY) {
@@ -217,7 +219,7 @@ public class World {
         if (area == FOREST) v = (h < 5) ? 6 : (h < 9) ? 0 : (h < 13) ? 4 : (h < 15) ? 2 : (h < 17) ? 5 : (h < 19) ? 7 : 1;
         else v = (h < 7) ? 0 : (h < 12) ? 1 : (h < 17) ? 2 : 3;
         Image im = trees[v];
-        g.drawImage(im, tx * TS + 8 - im.getWidth() / 2 - camX, ty * TS + 13 - im.getHeight() - camY,
+        g.drawImage(im, tx * TS + HALF - im.getWidth() / 2 - camX, ty * TS + FOOT + 1 - im.getHeight() - camY,
                 Graphics.TOP | Graphics.LEFT);
     }
 
@@ -610,12 +612,12 @@ public class World {
         if (door && fac > 0 && doorCount < MAXDOORS) {
             int ar = y + h + fac;
             doorX[doorCount] = (doorCol + 1) * TS;
-            doorY[doorCount] = ar * TS + 8;
+            doorY[doorCount] = ar * TS + HALF;
             pathCol[doorCount] = doorCol;
             pathRow[doorCount] = ar;
             doorCount++;
         }
-        if (label != null && fac > 0) addSign(label, (x + w / 2) * TS + 8, (y + h) * TS - 6, 0);
+        if (label != null && fac > 0) addSign(label, (x + w / 2) * TS + HALF, (y + h) * TS - 6, 0);
     }
 
     private void extendPaths() {
@@ -1054,18 +1056,18 @@ public class World {
     }
 
     public int[] startPoint() {
-        return new int[] {380 * TS + 8, 120 * TS + 8};
+        return new int[] {380 * TS + HALF, 120 * TS + HALF};
     }
 
     public int[] entryPoint() {
-        if (area == FOREST) return new int[] {160 * TS + 8, 14 * TS};
-        if (area == GREEN) return new int[] {4 * TS + 8, 165 * TS + 8};
-        return new int[] {320 * TS + 8, (mh - 12) * TS};
+        if (area == FOREST) return new int[] {160 * TS + HALF, 14 * TS};
+        if (area == GREEN) return new int[] {4 * TS + HALF, 165 * TS + HALF};
+        return new int[] {320 * TS + HALF, (mh - 12) * TS};
     }
 
     /** Where Killer appears when he comes in from another area. */
     public int[] entryFrom(int from) {
-        if (area == CITY && from == GREEN) return new int[] {634 * TS + 8, 165 * TS + 8};
+        if (area == CITY && from == GREEN) return new int[] {634 * TS + HALF, 165 * TS + HALF};
         return entryPoint();
     }
 

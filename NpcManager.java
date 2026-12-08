@@ -60,7 +60,7 @@ public class NpcManager {
             int tx = k.x / World.TS + rnd(2 * rad + 1) - rad;
             int ty = k.y / World.TS + rnd(2 * rad + 1) - rad;
             if (!world.isSidewalk(tx, ty)) continue;
-            int px = tx * World.TS + 8, py = ty * World.TS + 12;
+            int px = tx * World.TS + World.HALF, py = ty * World.TS + World.FOOT;
             int dx = px - k.x, dy = py - k.y;
             int d2 = dx * dx + dy * dy;
             if (d2 < minD * minD || d2 > maxD * maxD) continue;

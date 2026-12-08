@@ -190,7 +190,7 @@ public class Npc {
             int ttx = hx + NpcManager.rnd(2 * STROLL_RADIUS + 1) - STROLL_RADIUS;
             int tty = hy + NpcManager.rnd(2 * STROLL_RADIUS + 1) - STROLL_RADIUS;
             if (!walkable(w.tileAt(ttx, tty))) continue;
-            int px = ttx * World.TS + 8, py = tty * World.TS + 12;
+            int px = ttx * World.TS + World.HALF, py = tty * World.TS + World.FOOT;
             if (w.solidAt(px, py)) continue;
             if (abs(px - x) + abs(py - y) < 24) continue;
             tx = px;

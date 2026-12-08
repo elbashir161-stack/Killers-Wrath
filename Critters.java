@@ -45,8 +45,8 @@ public class Critters {
         for (int t = 0; t < 80; t++) {
             int tx = NpcManager.rnd(world.mw), ty = NpcManager.rnd(world.mh);
             if (ok(i, tx, ty)) {
-                x[i] = tx * World.TS + 8;
-                y[i] = ty * World.TS + 8;
+                x[i] = tx * World.TS + World.HALF;
+                y[i] = ty * World.TS + World.HALF;
                 return;
             }
         }
@@ -55,7 +55,7 @@ public class Critters {
 
     private boolean ok(int i, int tx, int ty) {
         if (tx < 0 || ty < 0 || tx >= world.mw || ty >= world.mh) return false;
-        if (world.solidAt(tx * World.TS + 8, ty * World.TS + 8)) return false;
+        if (world.solidAt(tx * World.TS + World.HALF, ty * World.TS + World.HALF)) return false;
         if (kind[i] != BUTTERFLY && isRoad(world.tileAt(tx, ty))) return false;
         return true;
     }
