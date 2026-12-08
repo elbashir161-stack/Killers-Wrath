@@ -27,6 +27,7 @@ public class StoryRunner {
     public Vector entered = new Vector();    // people brought into the room by @enter
     private String poseChar = "", poseName = "";
     private final Hashtable seatOverride = new Hashtable();
+    private final Hashtable faces = new Hashtable();
 
     public StoryRunner(String[] lines) {
         this.lines = lines;
@@ -42,6 +43,7 @@ public class StoryRunner {
         poseChar = "";
         poseName = "";
         seatOverride.clear();
+        faces.clear();
         state = PLAYING;
         advance();
     }
@@ -84,6 +86,12 @@ public class StoryRunner {
         if (who.equals(StageActors.TEACHER) || who.equals(StageActors.JADE)) return true;
         if (entered.contains(who)) return true;
         return !leftAll;
+    }
+
+    /** The facial expression a person is showing (neutral unless the script changed it). */
+    public String faceOf(String who) {
+        Object o = faces.get(who);
+        return (o == null) ? "neutral" : (String) o;
     }
 
     /** The gesture a person is doing right now, or "" if none. */
@@ -132,6 +140,8 @@ public class StoryRunner {
             } else {
                 seatOverride.put(p[1], Boolean.FALSE);
             }
+        } else if (op.equals("@face") && p.length > 2) {
+            faces.put(p[1], p[2]);
         } else if (op.equals("@enter") && p.length > 1) {
             if (!entered.contains(p[1])) entered.addElement(p[1]);
         } else if (op.equals("@wait") && p.length > 1) {
@@ -165,33 +175,9 @@ public class StoryRunner {
         return true;
     }
 
-    /** Draws the dialogue box along the bottom of the screen. */
+    /** Draws the dialogue box (see DialogueBox). */
     public void drawBox(Graphics g, Font f, int sw, int sh) {
-        if (state != PLAYING || speaker.length() == 0) return;
-        int boxH = 58, margin = 4;
-        int by = sh - boxH - margin;
-        g.setColor(0x101216);
-        g.fillRect(margin, by, sw - 2 * margin, boxH);
-        g.setColor(0xE8C23A);
-        g.drawRect(margin, by, sw - 2 * margin, boxH);
-        g.setFont(f);
-        g.drawString(speaker, margin + 6, by + 4, Graphics.TOP | Graphics.LEFT);
-        int maxW = sw - 2 * margin - 12;
-        int y = by + 4 + f.getHeight() + 2;
-        String line = "";
-        String[] words = split(text.substring(0, Math.min(shown, text.length())));
-        g.setColor(0xFFFFFF);
-        for (int i = 0; i < words.length; i++) {
-            String trial = (line.length() == 0) ? words[i] : line + " " + words[i];
-            if (f.stringWidth(trial) > maxW && line.length() > 0) {
-                g.drawString(line, margin + 6, y, Graphics.TOP | Graphics.LEFT);
-                y += f.getHeight();
-                line = words[i];
-            } else {
-                line = trial;
-            }
-        }
-        if (line.length() > 0) g.drawString(line, margin + 6, y, Graphics.TOP | Graphics.LEFT);
+        DialogueBox.draw(g, this, sw, sh, 0);
     }
 
     /** Splits on spaces. (String.split is not in the phone's library, so this does it by hand.) */
