@@ -1,59 +1,21 @@
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
-import javax.microedition.lcdui.Image;
 
+/** One pedestrian with a personality and a simple state machine. */
 public class Npc {
     public static final int NORMAL = 0, RECOGNISING = 1, FLEEING = 2, INSIDE = 3, STAND = 4, DEAD = 5;
-    public static final int DOWN = 6, HURT = 7;
-    public static final int TALKING = 8, DOOR_WAIT = 9;
-    public static final int IDLE = 0, WALK = 1;
     public static final int P_NORMAL = 0, P_COWARD = 1, P_FROZEN = 2, P_BRAVE = 3, P_PANIC = 4;
+    private static final int S_AWAY = 0, S_HOME = 1, S_RANDOM = 2;
     private static final int[] CYCLE = {1, 0, 2, 0};
 
     public int x, y, dir, frame, state, personality, look;
-    public int homeX, homeY;
-    public int fx, fy;
-    private int animTick, timer, idle, walkT, wdx, wdy, stuck, rT, rdx, rdy, sayCool, bubbleT;
+    public int fx, fy; // where the danger (Killer) was last known to be
+    private int animTick, timer, idle, walkT, wdx, wdy, style, stuck, rT, rdx, rdy, sayCool, bubbleT;
     private int door = -1;
     private boolean heardOnly;
     private String bubble;
     public int hp = 100;
-    public boolean kid = false;
     private NpcManager mgr;
-    public int hitsTaken = 0;
-    public int downTimer = 0;
-
-    // ---- Life - most stay home, few walk ----
-    private int targetX, targetY;
-    private boolean hasTarget = false;
-    private int stuckCount = 0;
-    private int lifeMode = 0; // 0 walk, 2 inside, 3 stand around home
-    private int insideTimer = 0;
-    private int doorWaitTimer = 0;
-    private boolean wantsToGoInside = false;
-    private boolean wantsToComeOut = false;
-    public boolean doorOpenRequest = false;
-    public boolean doorOpened = false;
-    private boolean turningBack = false;
-    private int turnBackTries = 0;
-    private int turnBackX, turnBackY;
-
-    // ---- Talking - small ... box ----
-    public Npc talkPartner = null;
-    public int talkTimer = 0;
-    public int talkDotTimer = 0;
-    public int talkDots = 1;
-    public boolean talkedThisMeeting = false;
-    public int walkAroundTimer = 0;
-    public int walkAroundDir = 0;
-
-    // ---- Fear - vampire ----
-    public boolean isAfraid = false;
-    public int speed = 1;
-    public int animTimer = 0;
-
-    // ---- Hit knockback ----
-    private int knockX, knockY, knockT = 0;
 
     public Npc(int x, int y, int look, int personality) {
         this.x = x;
@@ -63,10 +25,9 @@ public class Npc {
         this.dir = NpcManager.rnd(4);
         this.state = NORMAL;
         this.idle = NpcManager.rnd(40);
-        this.homeX = x;
-        this.homeY = y;
     }
 
+    /** Put this pedestrian somewhere else, calm again. */
     public void reset(int nx, int ny) {
         x = nx;
         y = ny;
@@ -78,499 +39,312 @@ public class Npc {
         bubbleT = 0;
         door = -1;
         hp = 100;
-        hitsTaken = 0;
-        downTimer = 0;
-        hasTarget = false;
-        knockT = 0;
-        knockX = 0;
-        knockY = 0;
-        homeX = nx;
-        homeY = ny;
-        lifeMode = 0;
-        insideTimer = 0;
-        doorWaitTimer = 0;
-        wantsToGoInside = false;
-        wantsToComeOut = false;
-        doorOpenRequest = false;
-        doorOpened = false;
-        turningBack = false;
-        turnBackTries = 0;
-        talkPartner = null;
-        talkTimer = 0;
-        talkDots = 1;
-        talkedThisMeeting = false;
-        walkAroundTimer = 0;
-        isAfraid = false;
     }
+
+    // ---------------- main update ----------------
 
     public void update(NpcManager m, World w, Player k) {
         mgr = m;
-        bubble = null;
-        bubbleT = 0;
+        if (bubbleT > 0) {
+            bubbleT--;
+            if (bubbleT == 0) bubble = null;
+        }
+        if (sayCool > 0) sayCool--;
         if (state == DEAD) return;
-
-        // ---- DOOR WAIT - house animates door in this time ----
-        if (state == DOOR_WAIT) {
-            doorWaitTimer--;
-            frame = 0;
-            if (doorWaitTimer <= 0) {
-                doorOpenRequest = false;
-                doorOpened = true;
-                if (wantsToGoInside) {
-                    state = INSIDE;
-                    insideTimer = 300 + NpcManager.rnd(600);
-                    wantsToGoInside = false;
-                    hasTarget = false;
-                    if (door >= 0 && door < mgr.doorUse.length) mgr.doorUse[door]--;
-                    door = -1;
-                } else if (wantsToComeOut) {
-                    state = NORMAL;
-                    wantsToComeOut = false;
-                    hasTarget = false;
-                    pickLifeTarget(w);
-                }
-            }
-            return;
+        if (m.driven != null) dodge(m.driven);
+        switch (state) {
+            case NORMAL: updateNormal(w, k); break;
+            case RECOGNISING: updateRecognising(m, w, k); break;
+            case FLEEING: updateFleeing(m, w, k); break;
+            case INSIDE: updateInside(m, k); break;
+            case STAND: updateStand(k); break;
         }
-
-        // ---- INSIDE ----
-        if (state == INSIDE) {
-            insideTimer--;
-            if (insideTimer <= 0) {
-                int d = mgr.findDoor(homeX, homeY);
-                if (d >= 0) {
-                    door = d;
-                    mgr.doorUse[d]++;
-                    x = mgr.doorX[d];
-                    y = mgr.doorY[d] + 20;
-                } else {
-                    x = homeX;
-                    y = homeY + 20;
-                }
-                wantsToComeOut = true;
-                doorOpenRequest = true;
-                doorWaitTimer = 30;
-                state = DOOR_WAIT;
-            }
-            return;
-        }
-
-        // ---- TALKING - dots animate . -> .. -> ... ----
-        if (state == TALKING) {
-            talkDotTimer++;
-            if (talkDotTimer > 20) {
-                talkDotTimer = 0;
-                talkDots++;
-                if (talkDots > 3) talkDots = 1;
-            }
-            talkTimer--;
-            frame = 0;
-            if (talkPartner != null) {
-                if (talkPartner.x < x) dir = Sprites.LEFT;
-                else if (talkPartner.x > x) dir = Sprites.RIGHT;
-                else if (talkPartner.y < y) dir = Sprites.UP;
-                else dir = Sprites.DOWN;
-            }
-            if (talkTimer <= 0) {
-                state = NORMAL;
-                if (talkPartner != null) {
-                    talkPartner.state = NORMAL;
-                    talkPartner.talkPartner = null;
-                    talkPartner.talkedThisMeeting = true;
-                    talkPartner.walkAroundTimer = 30;
-                    talkPartner.walkAroundDir = NpcManager.rnd(2);
-                }
-                talkPartner = null;
-                talkedThisMeeting = true;
-                walkAroundTimer = 30;
-                walkAroundDir = NpcManager.rnd(2);
-                hasTarget = false;
-            }
-            return;
-        }
-
-        // ---- WALK AROUND after talking ----
-        if (walkAroundTimer > 0) {
-            walkAroundTimer--;
-            int sx = (walkAroundDir == 0) ? -1 : 1;
-            if (free(x + sx, y, w)) {
-                x += sx;
-                animTick++;
-                frame = CYCLE[(animTick / 6) % 4];
-            }
-            if (walkAroundTimer <= 0) hasTarget = false;
-            return;
-        }
-
-        // ---- Knockback slide ----
-        if (knockT > 0) {
-            knockT--;
-            for (int i = 0; i < 2; i++) {
-                int nx = x + knockX;
-                int ny = y + knockY;
-                if (free(nx, ny, w)) {
-                    x = nx;
-                    y = ny;
-                } else {
-                    knockT = 0;
-                    break;
-                }
-            }
-            if (knockT % 3 == 0) {
-                if (knockX > 0) knockX--;
-                else if (knockX < 0) knockX++;
-                if (knockY > 0) knockY--;
-                else if (knockY < 0) knockY++;
-            }
-            return;
-        }
-
-        if (state == DOWN) {
-            downTimer--;
-            if (downTimer <= 0) {
-                if (hitsTaken >= maxHits() - 1) {
-                    state = HURT;
-                    timer = 120;
-                } else {
-                    state = FLEEING;
-                    timer = 150;
-                    pickEscapeDir(w);
-                }
-                frame = 0;
-            }
-            return;
-        }
-
-        if (state == HURT) {
-            timer--;
-            if (timer <= 0) {
-                state = FLEEING;
-                timer = 150;
-                pickEscapeDir(w);
-            }
-            if (timer % 2 == 0) walk(w, wdx, wdy);
-            return;
-        }
-
-        if (state == FLEEING) {
-            timer--;
-            if (timer <= 0) {
-                state = NORMAL;
-                idle = 20;
-                return;
-            }
-            if (walk(w, wdx * 2, wdy * 2)) {
-                animTick++;
-                frame = CYCLE[(animTick / 4) % 4];
-            } else {
-                pickEscapeDir(w);
-            }
-            return;
-        }
-
-        state = NORMAL;
-        updateNormal(w, k);
-    }
-
-    private int maxHits() {
-        return kid ? 2 : 3;
-    }
-
-    private void pickEscapeDir(World w) {
-        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        for (int i = 0; i < 4; i++) {
-            int d = NpcManager.rnd(4);
-            if (free(x + dirs[d][0] * 6, y + dirs[d][1] * 6, w)) {
-                wdx = dirs[d][0];
-                wdy = dirs[d][1];
-                return;
-            }
-        }
-        wdx = 1;
-        wdy = 0;
     }
 
     private void updateNormal(World w, Player k) {
-        // ---- Fear - vampire check is in WorldCanvas, here just distance ----
-        // If your WorldCanvas passes playerIsVampire, it is handled there.
-        // Here we keep normal walk.
-
+        if (canSee(w, k)) {
+            if (personality == P_BRAVE) {
+                state = STAND;
+                faceTo(k.x, k.y);
+                return;
+            }
+            startRecognise(k.x, k.y, false, reactionDelay());
+            return;
+        }
         if (idle > 0) {
             idle--;
             frame = 0;
             return;
         }
-
-        // ---- TALKING CHECK - before walking around each other ----
-        if (!talkedThisMeeting && mgr != null && mgr.npcs != null) {
-            for (int i = 0; i < mgr.npcs.length; i++) {
-                Npc other = mgr.npcs[i];
-                if (other == this) continue;
-                if (other.state == TALKING || other.state == INSIDE || other.state == DEAD || other.state == DOWN || other.state == HURT) continue;
-                int dx = other.x - x;
-                if (dx < 0) dx = -dx;
-                int dy = other.y - y;
-                if (dy < 0) dy = -dy;
-                if (dx < 20 && dy < 20) {
-                    if (NpcManager.rnd(10) < 7) {
-                        state = TALKING;
-                        talkPartner = other;
-                        talkTimer = 180 + NpcManager.rnd(60);
-                        talkDotTimer = 0;
-                        talkDots = 1;
-                        other.state = TALKING;
-                        other.talkPartner = this;
-                        other.talkTimer = talkTimer;
-                        other.talkDotTimer = 0;
-                        other.talkDots = 1;
-                        hasTarget = false;
-                        other.hasTarget = false;
-                        return;
-                    } else {
-                        talkedThisMeeting = true;
-                        walkAroundTimer = 25;
-                        walkAroundDir = NpcManager.rnd(2);
-                        return;
-                    }
-                }
-            }
-        }
-        if (talkPartner == null) {
-            boolean stillClose = false;
-            if (mgr != null && mgr.npcs != null) {
-                for (int i = 0; i < mgr.npcs.length; i++) {
-                    Npc o = mgr.npcs[i];
-                    if (o == this) continue;
-                    int dx = o.x - x;
-                    if (dx < 0) dx = -dx;
-                    int dy = o.y - y;
-                    if (dy < 0) dy = -dy;
-                    if (dx < 40 && dy < 40) stillClose = true;
-                }
-            }
-            if (!stillClose) talkedThisMeeting = false;
-        }
-
-        // ---- TURNING BACK from fence / wall ----
-        if (turningBack) {
-            int bdx = turnBackX - x;
-            int bdy = turnBackY - y;
-            if (abs(bdx) < 10 && abs(bdy) < 10) {
-                turningBack = false;
-                hasTarget = false;
-                return;
-            }
-            int mx = 0, my = 0;
-            if (abs(bdx) > abs(bdy)) mx = (bdx > 0) ? 1 : -1;
-            else my = (bdy > 0) ? 1 : -1;
-            if (walk(w, mx, my)) {
-                animTick++;
-                frame = CYCLE[(animTick / 6) % 4];
-            } else {
-                turningBack = false;
-                hasTarget = false;
-            }
-            return;
-        }
-
-        if (!hasTarget) {
-            pickLifeTarget(w);
-            if (!hasTarget) {
-                idle = 20;
-                return;
-            }
-        }
-
-        int dxToTarget = targetX - x;
-        int dyToTarget = targetY - y;
-        if (abs(dxToTarget) < 10 && abs(dyToTarget) < 10) {
-            if (lifeMode == 2) {
-                int d = mgr.findDoor(x, y);
-                if (d >= 0) {
-                    door = d;
-                    mgr.doorUse[d]++;
-                    wantsToGoInside = true;
-                    doorOpenRequest = true;
-                    doorWaitTimer = 30;
-                    state = DOOR_WAIT;
-                    return;
-                } else {
-                    wantsToGoInside = true;
-                    doorOpenRequest = true;
-                    doorWaitTimer = 30;
-                    state = DOOR_WAIT;
-                    return;
-                }
-            }
-            hasTarget = false;
-            if (lifeMode == 3) {
-                idle = 300 + NpcManager.rnd(400);
-                if (NpcManager.rnd(3) == 0) dir = NpcManager.rnd(4);
-            } else if (NpcManager.rnd(6) == 0) {
+        if (walkT <= 0) {
+            if (NpcManager.rnd(6) == 0) {
                 idle = 20 + NpcManager.rnd(60);
-            } else {
-                idle = 10;
+                return;
             }
-            frame = 0;
-            return;
+            int d = NpcManager.rnd(4);
+            wdx = (d == 0) ? -1 : (d == 1 ? 1 : 0);
+            wdy = (d == 2) ? -1 : (d == 3 ? 1 : 0);
+            walkT = 30 + NpcManager.rnd(60);
         }
-
-        int wantX = targetX;
-        int wantY = targetY;
-        int speed = 1;
-        int mx = 0, my = 0;
-        int adx = abs(wantX - x);
-        int ady = abs(wantY - y);
-        if (adx > ady) {
-            mx = (wantX > x) ? speed : -speed;
-            my = 0;
-        } else {
-            mx = 0;
-            my = (wantY > y) ? speed : -speed;
-        }
-
-        if (walk(w, mx, my)) {
+        walkT--;
+        if (walk(w, wdx, wdy)) {
             animTick++;
             frame = CYCLE[(animTick / 6) % 4];
-            stuckCount = 0;
-            walkT = 1;
         } else {
-            int mx2 = 0, my2 = 0;
-            if (adx > ady) my2 = (wantY > y) ? speed : -speed;
-            else mx2 = (wantX > x) ? speed : -speed;
-            if (walk(w, mx2, my2)) {
-                animTick++;
-                frame = CYCLE[(animTick / 6) % 4];
-                stuckCount = 0;
+            walkT = 0;
+            idle = 8;
+            frame = 0;
+        }
+    }
+
+    private int reactionDelay() {
+        switch (personality) {
+            case P_COWARD: return 3;
+            case P_FROZEN: return 28;   // freezes before running
+            case P_PANIC: return 8;
+            default: return 10 + NpcManager.rnd(8);
+        }
+    }
+
+    /** Called by the manager when another pedestrian shouts nearby. */
+    public void startRecognise(int sx, int sy, boolean heard, int delay) {
+        state = RECOGNISING;
+        timer = delay;
+        fx = sx;
+        fy = sy;
+        heardOnly = heard;
+        frame = 0;
+        say(heard ? "?!" : "?", delay);
+    }
+
+    private void updateRecognising(NpcManager m, World w, Player k) {
+        frame = 0;
+        if (canSee(w, k)) {
+            fx = k.x;
+            fy = k.y;
+        }
+        faceTo(fx, fy);
+        timer--;
+        if (timer > 0) return;
+        boolean shout = !heardOnly || NpcManager.rnd(100) < 50;
+        if (shout) {
+            say(heardOnly ? "KILLER!" : "KILLER! KILLER!", 50);
+            m.hear(this);
+        } else {
+            say("!", 30);
+        }
+        beginFlee(m);
+    }
+
+    private void beginFlee(NpcManager m) {
+        int r = NpcManager.rnd(100);
+        if (personality == P_PANIC) style = S_RANDOM;
+        else if (personality == P_COWARD) style = (r < 60) ? S_HOME : S_AWAY;
+        else if (personality == P_FROZEN) style = S_AWAY;
+        else style = (r < 45) ? S_HOME : S_AWAY;
+        if (style == S_HOME) {
+            door = m.findDoor(x, y);
+            if (door < 0) style = S_AWAY;
+        }
+        state = FLEEING;
+        timer = 150 + NpcManager.rnd(150);
+        stuck = 0;
+        rT = 0;
+    }
+
+    private void updateFleeing(NpcManager m, World w, Player k) {
+        if (canSee(w, k)) {
+            fx = k.x;
+            fy = k.y;
+        }
+        boolean mv = false;
+        if (style == S_HOME) {
+            int ax = m.doorX[door], ay = m.doorY[door];
+            int ddx = ax - x, ddy = ay - y;
+            if (abs(ddx) <= 5 && abs(ddy) <= 6) {
+                if (m.doorUse[door] < 2) {
+                    m.doorUse[door]++;
+                    state = INSIDE;
+                    timer = 300 + NpcManager.rnd(300);
+                    frame = 0;
+                    bubble = null;
+                    return;
+                }
+                style = S_AWAY; // door already taken
+                return;
+            }
+            mv = walk(w, clamp(ddx, 3), clamp(ddy, 3));
+            if (!mv) {
+                stuck++;
+                if (stuck > 20) style = S_AWAY;
+            }
+        } else if (style == S_AWAY) {
+            if (rT > 0) {
+                rT--;
+                mv = walk(w, rdx * 3, rdy * 3);
             } else {
-                stuckCount++;
-                if (stuckCount > 30) {
-                    stuckCount = 0;
-                    turnBackTries++;
-                    if (turnBackTries > 2) {
-                        turnBackTries = 0;
-                        hasTarget = false;
-                        idle = 8;
-                        frame = 0;
-                    } else {
-                        turningBack = true;
-                        int backX = x;
-                        int backY = y;
-                        if (adx > ady) backX = x - ((wantX > x) ? 120 : -120);
-                        else backY = y - ((wantY > y) ? 120 : -120);
-                        if (backX == x && backY == y) backX = x - 120;
-                        turnBackX = backX;
-                        turnBackY = backY;
+                int sx = sign(x - fx), sy = sign(y - fy);
+                if (sx == 0 && sy == 0) sx = 1;
+                mv = walk(w, sx * 3, sy * 3);
+                if (!mv) {
+                    stuck++;
+                    if (stuck > 3) {
+                        stuck = 0;
+                        rT = 20;
+                        int d = NpcManager.rnd(4);
+                        rdx = (d == 0) ? -1 : (d == 1 ? 1 : 0);
+                        rdy = (d == 2) ? -1 : (d == 3 ? 1 : 0);
                     }
+                } else {
+                    stuck = 0;
                 }
             }
+        } else { // S_RANDOM: panics in unpredictable directions
+            if (rT <= 0) {
+                rT = 12 + NpcManager.rnd(15);
+                rdx = NpcManager.rnd(3) - 1;
+                rdy = NpcManager.rnd(3) - 1;
+                if (rdx == 0 && rdy == 0) rdx = 1;
+            }
+            rT--;
+            mv = walk(w, rdx * 3, rdy * 3);
+            if (!mv) rT = 0;
         }
-    }
-
-    private void pickLifeTarget(World w) {
-        int roll = NpcManager.rnd(100);
-        if (roll < 50) {
-            lifeMode = 2;
-            int d = (mgr != null) ? mgr.findDoor(x, y) : -1;
-            if (d >= 0) {
-                targetX = mgr.doorX[d];
-                targetY = mgr.doorY[d] + 10;
-                hasTarget = true;
-                return;
-            }
-            lifeMode = 3;
-            targetX = homeX + NpcManager.rnd(60) - 30;
-            targetY = homeY + NpcManager.rnd(60) - 30;
-            if (free(targetX, targetY, w)) {
-                hasTarget = true;
-                return;
-            }
-            hasTarget = false;
-            return;
-        } else if (roll < 85) {
-            lifeMode = 3;
-            for (int t = 0; t < 20; t++) {
-                int tx = homeX + NpcManager.rnd(60) - 30;
-                int ty = homeY + NpcManager.rnd(60) - 30;
-                if (!free(tx, ty, w)) continue;
-                targetX = tx;
-                targetY = ty;
-                hasTarget = true;
-                return;
-            }
-            hasTarget = false;
-            return;
+        if (mv) {
+            animTick++;
+            frame = CYCLE[(animTick / 2) % 4];
         } else {
-            lifeMode = 0;
-            for (int t = 0; t < 20; t++) {
-                int dist = 100 + NpcManager.rnd(101);
-                int angle = NpcManager.rnd(4);
-                int tx = homeX;
-                int ty = homeY;
-                if (angle == 0) tx += dist;
-                else if (angle == 1) tx -= dist;
-                else if (angle == 2) ty += dist;
-                else ty -= dist;
-                if (!free(tx, ty, w)) continue;
-                if (abs(tx - x) < 60 && abs(ty - y) < 60) continue;
-                targetX = tx;
-                targetY = ty;
-                hasTarget = true;
-                return;
-            }
-            hasTarget = false;
+            frame = 0;
+        }
+        if (timer > 0) timer--;
+        if (timer <= 0 && dist2(k.x, k.y) > 260 * 260) {
+            state = NORMAL;
+            idle = 30;
+            walkT = 0;
+        }
+    }
+
+    private void updateInside(NpcManager m, Player k) {
+        timer--;
+        if (timer > 0) return;
+        int ddx = k.x - m.doorX[door], ddy = k.y - m.doorY[door];
+        if (ddx * ddx + ddy * ddy > 220 * 220) {
+            m.doorUse[door]--;
+            x = m.doorX[door];
+            y = m.doorY[door];
+            door = -1;
+            dir = Sprites.DOWN;
+            state = NORMAL;
+            idle = 20;
+            walkT = 0;
+        } else {
+            timer = 60; // danger still near, stay hidden
+        }
+    }
+
+    private void updateStand(Player k) {
+        frame = 0;
+        faceTo(k.x, k.y);
+        int d2 = dist2(k.x, k.y);
+        if (d2 > 220 * 220) {
+            state = NORMAL;
+            idle = 10;
             return;
         }
-    }
-
-    public void startRecognise(int sx, int sy, boolean heard, int delay) {
-    }
-
-    public void hitByCar(int carSpeed, NpcManager m, int sx, int sy) {
-        if (state == DEAD || state == INSIDE) return;
-        int hits = 1;
-        if (carSpeed >= 40) hits = 2;
-        for (int i = 0; i < hits; i++) {
-            hurt(40, m, sx, sy);
-            if (state == DEAD) break;
-            if (state == DOWN && hits == 2 && i == 0) break;
+        if (d2 < 120 * 120 && sayCool == 0) {
+            say("Back off!", 40);
+            sayCool = 120;
         }
     }
 
+    // ---------------- cars ----------------
+
+    /** Step aside when Killer drives straight at us. */
+    private void dodge(Vehicle v) {
+        if (state != NORMAL && state != RECOGNISING && state != STAND) return;
+        if (state == RECOGNISING && personality == P_FROZEN) return;
+        int spd = v.sp < 0 ? -v.sp : v.sp;
+        if (spd < 24) return;
+        int c = VehicleKit.COS[v.h], s = VehicleKit.SIN[v.h];
+        int rx = x - v.x, ry = y - v.y;
+        int fwd = (rx * c + ry * s) / 256;
+        int lat = (-rx * s + ry * c) / 256;
+        if (v.sp < 0) fwd = -fwd;
+        int look = 40 + (spd / 16) * 14;
+        int half = VehicleKit.WID[v.type] / 2 + 20;
+        if (fwd < -10 || fwd > look || lat > half || lat < -half) return;
+        int side = (lat >= 0) ? 1 : -1;
+        int sx = sign(-s * side), sy = sign(c * side);
+        fx = x - sx * 10;
+        fy = y - sy * 10;
+        style = S_AWAY;
+        state = FLEEING;
+        timer = 45;
+        stuck = 0;
+        rT = 0;
+        door = -1;
+        if (bubble == null) say("!", 25);
+    }
+
+    /** Hit by a vehicle (or anything else): hurt, bleed, maybe die. */
     public void hurt(int dmg, NpcManager m, int sx, int sy) {
         if (state == DEAD || state == INSIDE) return;
-        hitsTaken++;
         hp -= dmg;
         m.addBlood(x, y - 6, dmg >= 60 ? 2 : (dmg >= 30 ? 1 : 0));
-        int dx = x - sx;
-        int dy = y - sy;
-        if (dx == 0 && dy == 0) {
-            dx = (dir == Sprites.LEFT) ? -1 : (dir == Sprites.RIGHT ? 1 : 0);
-            dy = (dir == Sprites.UP) ? -1 : (dir == Sprites.DOWN ? 1 : 0);
-            if (dx == 0 && dy == 0) dx = 1;
-        }
-        if (dx > 0) dx = 1; else if (dx < 0) dx = -1;
-        if (dy > 0) dy = 1; else if (dy < 0) dy = -1;
-        int power = 4;
-        if (dmg >= 40) power = 6;
-        if (hitsTaken > 1) power += 2;
-        knockX = dx * power;
-        knockY = dy * power;
-        knockT = 10;
-        hasTarget = false;
-        if (hitsTaken >= maxHits()) {
+        if (hp <= 0) {
             state = DEAD;
             frame = 0;
             bubble = null;
+            bubbleT = 0;
             m.kills++;
-            knockT = 12;
-            return;
+        } else {
+            fx = sx;
+            fy = sy;
+            style = S_AWAY;
+            state = FLEEING;
+            timer = 220;
+            stuck = 0;
+            rT = 0;
+            door = -1;
+            say("AAH!", 40);
         }
-        state = DOWN;
-        downTimer = 75;
-        frame = 0;
-        bubble = null;
+        m.panicNear(x, y, sx, sy);
     }
+
+    // ---------------- senses ----------------
+
+    private boolean canSee(World w, Player k) {
+        int d2 = dist2(k.x, k.y);
+        if (d2 > 200 * 200) return false;
+        if (d2 >= 70 * 70) {
+            int fxd = (dir == Sprites.LEFT) ? -1 : (dir == Sprites.RIGHT ? 1 : 0);
+            int fyd = (dir == Sprites.UP) ? -1 : (dir == Sprites.DOWN ? 1 : 0);
+            if ((k.x - x) * fxd + (k.y - y) * fyd <= 0) return false;
+        }
+        return clear(w, x, y, k.x, k.y);
+    }
+
+    private boolean clear(World w, int x1, int y1, int x2, int y2) {
+        for (int i = 1; i < 8; i++) {
+            int px = x1 + (x2 - x1) * i / 8;
+            int py = y1 + (y2 - y1) * i / 8 - 2;
+            if (w.solidTerrain(px, py)) return false;
+        }
+        return true;
+    }
+
+    private void faceTo(int px, int py) {
+        int ddx = px - x, ddy = py - y;
+        if (abs(ddx) > abs(ddy)) dir = (ddx < 0) ? Sprites.LEFT : Sprites.RIGHT;
+        else dir = (ddy < 0) ? Sprites.UP : Sprites.DOWN;
+    }
+
+    private int dist2(int px, int py) {
+        int a = px - x, b = py - y;
+        return a * a + b * b;
+    }
+
+    // ---------------- movement ----------------
 
     private boolean walk(World w, int mx, int my) {
         boolean movedX = false, movedY = false;
@@ -596,9 +370,8 @@ public class Npc {
         return moved;
     }
 
-    // ---- ONLY javax methods here - copied from your outdated file ----
     private boolean free(int nx, int ny, World w) {
-        boolean inside = w.vehicles != null && w.vehicles.hitParked(x, y - 2);
+        boolean inside = w.vehicles != null && w.vehicles.hitParked(x, y - 2); // stuck in a car: let them out
         if (blockedAt(nx - 4, ny - 5, w, inside) || blockedAt(nx + 3, ny - 5, w, inside)
                 || blockedAt(nx - 4, ny - 1, w, inside) || blockedAt(nx + 3, ny - 1, w, inside)) return false;
         return mgr == null || !mgr.blocks(nx, ny, x, y, this);
@@ -609,35 +382,35 @@ public class Npc {
     }
 
     private static int abs(int v) { return v < 0 ? -v : v; }
+    private static int sign(int v) { return v < 0 ? -1 : (v > 0 ? 1 : 0); }
+    private static int clamp(int v, int m) { return v > m ? m : (v < -m ? -m : v); }
+
+    // ---------------- drawing ----------------
+
+    private void say(String text, int ticks) {
+        bubble = text;
+        bubbleT = ticks;
+    }
 
     public void draw(Graphics g, int camX, int camY) {
         if (state == INSIDE || state == DEAD) return;
-        if (kid) {
-            Image ki = NpcSprites.kids[look][dir][frame];
-            g.drawImage(ki, x - ki.getWidth() / 2 - camX, y - (ki.getHeight() - 1) - camY,
-                    Graphics.TOP | Graphics.LEFT);
-            return;
-        }
         g.drawImage(NpcSprites.looks[look][dir][frame], x - NpcSprites.W / 2 - camX, y - (NpcSprites.H - 2) - camY,
                 Graphics.TOP | Graphics.LEFT);
     }
 
-    // ---- TALKING BOX - only javax ----
     public void drawBubble(Graphics g, Font f, int camX, int camY) {
-        if (state != TALKING) return;
-        if (state == INSIDE || state == DEAD) return;
-        String dots = ".";
-        if (talkDots == 2) dots = "..";
-        else if (talkDots >= 3) dots = "...";
-        int bx = x - 5 - camX;
-        int by = y - 28 - camY;
-        int boxW = 26;
-        int boxH = 14;
+        if (bubble == null || state == INSIDE) return;
+        int sx = x - camX, sy = y - camY;
+        int w = f.stringWidth(bubble) + 6;
+        int h = f.getHeight() + 2;
+        int bx = sx - w / 2;
+        int by = sy - (NpcSprites.H + 3) - h;
         g.setColor(0xFFFFFF);
-        g.fillRect(bx, by, boxW, boxH);
+        g.fillRoundRect(bx, by, w, h, 6, 6);
         g.setColor(0x000000);
-        g.drawRect(bx, by, boxW, boxH);
-        g.setFont(f);
-        g.drawString(dots, bx + 6, by + 1, Graphics.TOP | Graphics.LEFT);
+        g.drawRoundRect(bx, by, w, h, 6, 6);
+        g.fillTriangle(sx - 2, by + h, sx + 2, by + h, sx, by + h + 3);
+        g.setColor(bubble.charAt(0) == 'K' ? 0xC01010 : 0x000000);
+        g.drawString(bubble, bx + 3, by + 1, Graphics.TOP | Graphics.LEFT);
     }
 }
