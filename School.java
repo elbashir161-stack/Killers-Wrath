@@ -5,7 +5,9 @@
 public final class School {
     public static final int W = 30, H = 22;
     public static final short FLOOR = 69, DOOR = 70, CARPET = 71;
-    public static final short WALL = 73, DESK = 74, BOARD = 75, WINDOW = 76, TDESK = 77, BOOKSHELF = 78, BIN = 79;
+    public static final short WALL = 73, BOARD = 75, WINDOW = 76, TDESK = 77, BOOKSHELF = 78, BIN = 79;
+    public static final short DESK_L = 80, DESK_R = 81;   // a two-tile table: left and right halves
+    public static final short CHAIR = 90;                  // walkable; the student sits on it
 
     /** Desks are two tiles wide. A student sits on the tile above their desk. */
     public static final int[] DESK_X = {6, 10, 14, 18, 22};
@@ -27,19 +29,21 @@ public final class School {
         }
         for (int x = 4; x <= 7; x++) map[0 * mw + x] = WINDOW;
         for (int x = 22; x <= 25; x++) map[0 * mw + x] = WINDOW;
-        // the board across the top
-        for (int x = 10; x <= 19; x++) map[1 * mw + x] = BOARD;
-        // rug in front of the board
-        for (int y = 4; y <= 7; y++)
-            for (int x = 11; x <= 19; x++) map[y * mw + x] = CARPET;
+        // a wide board across the top, two tiles deep
+        for (int y = 1; y <= 2; y++)
+            for (int x = 9; x <= 20; x++) map[y * mw + x] = BOARD;
+        // a small rug in front of the board
+        for (int y = 4; y <= 5; y++)
+            for (int x = 13; x <= 17; x++) map[y * mw + x] = CARPET;
         // teacher's desk
         for (int x = 14; x <= 16; x++) map[3 * mw + x] = TDESK;
-        // student desks, two tiles wide
+        // student tables, two tiles wide, each with a chair on the tile above
         for (int r = 0; r < DESK_Y.length; r++) {
             for (int c = 0; c < DESK_X.length; c++) {
                 int x = DESK_X[c], y = DESK_Y[r];
-                map[y * mw + x] = DESK;
-                map[y * mw + x + 1] = DESK;
+                map[y * mw + x] = DESK_L;
+                map[y * mw + x + 1] = DESK_R;
+                map[(y - 1) * mw + x] = CHAIR;
             }
         }
         // bins by the back corners, bookshelf on the right

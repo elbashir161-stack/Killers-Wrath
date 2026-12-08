@@ -16,8 +16,10 @@ public class StoryRunner {
     private final String[] lines;
     private int pc = 0;
     private int waitTicks = 0;
+    private int typeTick = 0;
 
     public int state = IDLE;
+    public int shown = 0;                    // letters of the current line on screen
     public String speaker = "";
     public String text = "";
     public String camera = "room";
@@ -33,6 +35,8 @@ public class StoryRunner {
     public void start() {
         pc = 0;
         waitTicks = 0;
+        shown = 0;
+        typeTick = 0;
         speaker = "";
         text = "";
         poseChar = "";
@@ -42,14 +46,24 @@ public class StoryRunner {
         advance();
     }
 
-    /** Called when the player presses 5 or F during a scene. */
+    /** The fire button: finishes the line on screen if it is still typing, otherwise moves to the next line. */
     public void press() {
         if (state != PLAYING || waitTicks > 0) return;
+        if (shown < text.length()) {
+            shown = text.length();
+            return;
+        }
         advance();
     }
 
-    /** Called once per game tick. Runs @wait pauses. */
+    /** Called once per game tick: types out the line and runs @wait pauses. */
     public void update() {
+        if (state == PLAYING && shown < text.length()) {
+            if (++typeTick >= 2) {
+                typeTick = 0;
+                shown++;
+            }
+        }
         if (state != PLAYING || waitTicks <= 0) return;
         if (--waitTicks == 0) advance();
     }
@@ -89,6 +103,8 @@ public class StoryRunner {
             if (c > 0 && isSpeakerName(ln.substring(0, c))) {
                 speaker = ln.substring(0, c);
                 text = ln.substring(c + 1).trim();
+                shown = 0;
+                typeTick = 0;
                 if (!key(speaker).equals(poseChar)) {
                     poseChar = "";
                     poseName = "";
@@ -163,7 +179,7 @@ public class StoryRunner {
         int maxW = sw - 2 * margin - 12;
         int y = by + 4 + f.getHeight() + 2;
         String line = "";
-        String[] words = split(text);
+        String[] words = split(text.substring(0, Math.min(shown, text.length())));
         g.setColor(0xFFFFFF);
         for (int i = 0; i < words.length; i++) {
             String trial = (line.length() == 0) ? words[i] : line + " " + words[i];

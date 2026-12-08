@@ -23,6 +23,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     private StoryRunner story = null;
     private StageActors actors = null;
     private int storyScene = 0;
+    private int lastStoryKeys = 0;
 
     private Thread thread;
     private volatile boolean running = false;
@@ -263,6 +264,10 @@ public class WorldCanvas extends GameCanvas implements Runnable {
 
     /** Each game tick during a scene: run the script, then move on to scene 2 or back to town. */
     private void storyTick() {
+        int ks = getKeyStates();
+        int pressed = ks & ~lastStoryKeys;
+        lastStoryKeys = ks;
+        if ((pressed & FIRE_PRESSED) != 0) story.press();
         story.update();
         if (story.state == StoryRunner.PLAYING) return;
         if (story.state == StoryRunner.DONE && storyScene == 1) {

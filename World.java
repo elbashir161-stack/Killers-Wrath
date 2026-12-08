@@ -1109,16 +1109,10 @@ public class World {
 
     /** Tile pictures for the classroom. */
     private void makeSchoolTiles() {
-        tiles[School.FLOOR] = flat(0x8A6A48, 0x7C5C3E);
-        tiles[School.DOOR] = flat(0x6A4A2A, 0x5A3C22);
-        tiles[School.CARPET] = flat(0x3A4A6A, 0x34425E);
-        tiles[School.WALL] = flat(0xC8BFAE, 0xB8AF9E);
-        tiles[School.DESK] = flat(0xA07A48, 0x8A6234);
-        tiles[School.BOARD] = flat(0x1E3A2A, 0x26483A);
-        tiles[School.WINDOW] = flat(0x8EC0E0, 0x7AAED0);
-        tiles[School.TDESK] = flat(0x6A4A2A, 0x5A3C22);
-        tiles[School.BOOKSHELF] = flat(0x5A3A22, 0x4A2E1A);
-        tiles[School.BIN] = flat(0x4A5A4A, 0x3E4E3E);
+        int[] ids = {School.FLOOR, School.DOOR, School.CARPET, School.WALL, School.WINDOW, School.BOARD,
+                School.DESK_L, School.DESK_R, School.CHAIR, School.TDESK, School.BOOKSHELF, School.BIN};
+        for (int i = 0; i < ids.length; i++) tiles[ids[i]] = SchoolArt.make(ids[i]);
+        solidT[School.CHAIR] = false;   // chairs are walkable
     }
 
     private void generateForest() {
