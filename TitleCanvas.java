@@ -4,7 +4,7 @@ import javax.microedition.lcdui.Graphics;
 
 /** Title screen: a rainy night over the city, Killer on a rooftop with glowing red eyes, and the menu. */
 public class TitleCanvas extends Canvas implements Runnable {
-    private static final String[] ITEMS = {"Continue", "New Game", "About", "Exit"};
+    private static final String[] ITEMS = {"Continue", "New Game", "Story", "About", "Exit"};
 
     private final KillersWrath midlet;
     private Thread thread;
@@ -147,6 +147,8 @@ public class TitleCanvas extends Canvas implements Runnable {
             if (hasSave) { confirmSel = 0; mode = 4; }
             else midlet.startGame(-1);
         } else if (sel == 2) {
+            midlet.startStory();
+        } else if (sel == 3) {
             mode = 1;
         } else {
             midlet.notifyDestroyed();

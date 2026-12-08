@@ -12,12 +12,17 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     private final SkidMarks skids = new SkidMarks();
     private final Font font = Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL);
 
-    private World world, city, forest, green;
-    private VehicleManager vehicles, cityVeh, forestVeh, greenVeh;
-    private NpcManager npcs, cityNpcs, forestNpcs, greenNpcs;
-    private Image mini, cityMini, forestMini, greenMini;
-    private PigeonManager pigeons, cityPigeons, forestPigeons, greenPigeons;
+    private World world, city, forest, green, school;
+    private VehicleManager vehicles, cityVeh, forestVeh, greenVeh, schoolVeh;
+    private NpcManager npcs, cityNpcs, forestNpcs, greenNpcs, schoolNpcs;
+    private Image mini, cityMini, forestMini, greenMini, schoolMini;
+    private PigeonManager pigeons, cityPigeons, forestPigeons, greenPigeons, schoolPigeons;
     private Critters greenCritters;
+
+    // story mode
+    private StoryRunner story = null;
+    private StageActors actors = null;
+    private int storyScene = 0;
 
     private Thread thread;
     private volatile boolean running = false;
@@ -159,6 +164,15 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     // ---------------- input ----------------
 
     protected void keyPressed(int keyCode) {
+        if (story != null) {
+            int ga = 0;
+            try {
+                ga = getGameAction(keyCode);
+            } catch (Exception e) {
+            }
+            if (keyCode == KEY_NUM5 || ga == FIRE) story.press();
+            return;
+        }
         if (menuMode != 0) {
             menuKey(keyCode);
             return;
@@ -179,6 +193,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
         if (keyCode == KEY_POUND || keyCode == KEY_NUM0) interact = true;
     }
     protected void keyRepeated(int keyCode) {
+        if (story != null) return;
         keyPressed(keyCode);
     }
 
@@ -227,6 +242,54 @@ public class WorldCanvas extends GameCanvas implements Runnable {
             if (menuMode == 1) menuMode = 0;
             else { menuMode = 1; menuSel = 0; }
         }
+    }
+
+    // ---------------- story mode ----------------
+
+    /** Opens the classroom and starts scene 1. Called from the title menu's Story option. */
+    public void beginStory() {
+        World sch = new World(World.SCHOOL);
+        storeWorld(World.SCHOOL, sch);
+        attach(sch, false);
+        use(sch);
+        actors = new StageActors();
+        player.x = School.DOOR_X * World.TS + 8;
+        player.y = (School.DOOR_Y - 3) * World.TS + 12;
+        player.dir = Sprites.UP;
+        storyScene = 1;
+        story = new StoryRunner(Story.SCENE1);
+        story.start();
+    }
+
+    /** Each game tick during a scene: run the script, then move on to scene 2 or back to town. */
+    private void storyTick() {
+        story.update();
+        if (story.state == StoryRunner.PLAYING) return;
+        if (story.state == StoryRunner.DONE && storyScene == 1) {
+            boolean left = story.leftAll;
+            java.util.Vector who = story.entered;
+            storyScene = 2;
+            story = new StoryRunner(Story.SCENE2);
+            story.leftAll = left;
+            story.entered = who;
+            story.start();
+            return;
+        }
+        // scene 2 has no successor yet: back to free roam in town
+        story = null;
+        transArea = World.CITY;
+        transT = 40;
+        exitCool = 150;
+        say("To be continued", 240);
+    }
+
+    /** Where the camera should look during a scene: the speaker, or the whole room. */
+    private int[] storyCamera() {
+        if (story == null || actors == null) return null;
+        if (story.camera.equals("room")) {
+            return new int[] {(School.W / 2) * World.TS + 8, (School.H / 2) * World.TS};
+        }
+        return actors.pos(story.camera, story);
     }
 
     private void menuSelect() {
@@ -298,7 +361,9 @@ public class WorldCanvas extends GameCanvas implements Runnable {
                 pollMenuKeys();
             }
             if (menuMode == 0) {
-                if (transT > 0) {
+                if (story != null) {
+                    storyTick();
+                } else if (transT > 0) {
                     transT--;
                     if (transT == 20) {
                         try {
@@ -358,6 +423,7 @@ public class WorldCanvas extends GameCanvas implements Runnable {
             }
             if (msgT > 0) msgT--;
             render(g);
+            if (story != null) story.drawBox(g, font, getWidth(), getHeight());
             flushGraphics();
             } catch (Throwable e) {
                 String why = describe(e);
@@ -472,6 +538,13 @@ public class WorldCanvas extends GameCanvas implements Runnable {
         int sw = getWidth(), sh = getHeight();
         int camX = player.x - sw / 2;
         int camY = player.y - 14 - sh / 2;
+        if (story != null && world.area == World.SCHOOL) {
+            int[] sc = storyCamera();
+            if (sc != null) {
+                camX = sc[0] - sw / 2;
+                camY = sc[1] - 14 - sh / 2;
+            }
+        }
         int maxX = world.mw * World.TS - sw, maxY = world.mh * World.TS - sh;
         if (camX > maxX) camX = maxX;
         if (camX < 0) camX = 0;
@@ -516,11 +589,14 @@ public class WorldCanvas extends GameCanvas implements Runnable {
                 case 1: npcs.npcs[di[i]].draw(g, camX, camY); break;
                 case 2: vehicles.drawVehicle(g, vehicles.list[di[i]], camX, camY); break;
                 case 4: pigeons.drawOne(g, di[i], camX, camY); break;
-                default: player.draw(g, camX, camY); break;
+                default:
+                    if (story == null || world.area != World.SCHOOL) player.draw(g, camX, camY);
+                    break;
             }
         }
         pigeons.drawFlying(g, camX, camY, sw, sh);
         if (world.area == World.GREEN && greenCritters != null) greenCritters.draw(g, camX, camY);
+        if (story != null && world.area == World.SCHOOL && actors != null) actors.draw(g, camX, camY, story);
         npcs.drawBubbles(g, font, camX, camY);
 
         g.setFont(font);

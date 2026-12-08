@@ -9,7 +9,7 @@ import javax.microedition.lcdui.Image;
  */
 public class World {
     public static final int TS = 16, MAXDOORS = 2048, MINI = 8;
-    public static final int CITY = 0, FOREST = 1, GREEN = 2;
+    public static final int CITY = 0, FOREST = 1, GREEN = 2, SCHOOL = 3;
 
     public static final int GRASS = 0, PATH = 1, SIDEWALK = 2, ROAD = 3, ROAD_VY = 4, ROAD_HY = 5,
             ROAD_VW = 6, ROAD_HW = 7, ZEBRA_V = 8, ZEBRA_H = 9, PARKING = 10, PARK_LINE = 11,
@@ -74,8 +74,8 @@ public class World {
 
     public World(int area) {
         this.area = area;
-        mw = (area == FOREST) ? 320 : 640;
-        mh = (area == FOREST) ? 240 : 360;
+        mw = (area == FOREST) ? 320 : (area == SCHOOL) ? School.W : 640;
+        mh = (area == FOREST) ? 240 : (area == SCHOOL) ? School.H : 360;
         map = new short[mw * mh];
         makeTiles();
         for (int i = 0; i < 8; i++) trees[i] = TreeArt.tree(i);
@@ -89,6 +89,9 @@ public class World {
             calm = true;
             GreenCity.generate(map, mw, mh, 4242L);
             addSign("GREEN QUARTER", 12 * TS, 157 * TS, 0x2E6B3A);
+        } else if (area == SCHOOL) {
+            School.generate(map, mw, mh);
+            makeSchoolTiles();
         } else generate();
     }
 
@@ -121,6 +124,7 @@ public class World {
     public String districtName(int px, int py) {
         if (area == FOREST) return forestName(px / TS, py / TS);
         if (area == GREEN) return "Green Quarter";
+        if (area == SCHOOL) return "Ashgrove High";
         return cityDistrict(px, py);
     }
 
@@ -1101,6 +1105,20 @@ public class World {
 
     private static boolean isFloor(int t) {
         return t == FGRASS || t == FGRASS2 || t == FGRASS3;
+    }
+
+    /** Tile pictures for the classroom. */
+    private void makeSchoolTiles() {
+        tiles[School.FLOOR] = flat(0x8A6A48, 0x7C5C3E);
+        tiles[School.DOOR] = flat(0x6A4A2A, 0x5A3C22);
+        tiles[School.CARPET] = flat(0x3A4A6A, 0x34425E);
+        tiles[School.WALL] = flat(0xC8BFAE, 0xB8AF9E);
+        tiles[School.DESK] = flat(0xA07A48, 0x8A6234);
+        tiles[School.BOARD] = flat(0x1E3A2A, 0x26483A);
+        tiles[School.WINDOW] = flat(0x8EC0E0, 0x7AAED0);
+        tiles[School.TDESK] = flat(0x6A4A2A, 0x5A3C22);
+        tiles[School.BOOKSHELF] = flat(0x5A3A22, 0x4A2E1A);
+        tiles[School.BIN] = flat(0x4A5A4A, 0x3E4E3E);
     }
 
     private void generateForest() {

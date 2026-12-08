@@ -34,6 +34,12 @@ public class KillersWrath extends MIDlet {
         new Thread(new Loader(this, slot)).start();
     }
 
+    /** Story mode: open the classroom and play scene 1. */
+    public void startStory() {
+        title.showLoading();
+        new Thread(new StoryLoader(this)).start();
+    }
+
     void gameReady(WorldCanvas c) {
         game = c;
         title.stop();
@@ -49,6 +55,20 @@ public class KillersWrath extends MIDlet {
         title.reset();
         Display.getDisplay(this).setCurrent(title);
         title.start();
+    }
+
+    private static class StoryLoader implements Runnable {
+        private final KillersWrath m;
+
+        StoryLoader(KillersWrath m) {
+            this.m = m;
+        }
+
+        public void run() {
+            WorldCanvas c = new WorldCanvas(m, null);
+            c.beginStory();
+            m.gameReady(c);
+        }
     }
 
     private static class Loader implements Runnable {
