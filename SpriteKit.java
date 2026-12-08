@@ -46,6 +46,7 @@ public class SpriteKit {
         int[] p = new int[W * H];
         if (dir == Sprites.RIGHT) side(p, f);
         else frontBack(p, f, dir == Sprites.DOWN);
+        if (f >= 3) runBody(p, dir, f);
         return outline(p);
     }
 
@@ -88,8 +89,13 @@ public class SpriteKit {
 
         // arms swing opposite to the legs
         float sw = (f == 1) ? -0.9f : (f == 2 ? 0.9f : (f == 3 ? -2.0f : (f == 5 ? 2.0f : 0f)));
-        arm(p, 6.7f, 11.2f, 6.1f, 15.4f + sw * 0.5f, 6.4f, 19.0f + sw);
-        arm(p, 17.3f, 11.2f, 17.9f, 15.4f - sw * 0.5f, 17.6f, 19.0f - sw);
+        if (f >= 3) {
+            arm(p, 6.7f, 11.2f, 5.2f, 14.6f + sw * 0.4f, 6.8f, 17.4f + sw * 0.9f);
+            arm(p, 17.3f, 11.2f, 18.8f, 14.6f - sw * 0.4f, 17.2f, 17.4f - sw * 0.9f);
+        } else {
+            arm(p, 6.7f, 11.2f, 6.1f, 15.4f + sw * 0.5f, 6.4f, 19.0f + sw);
+            arm(p, 17.3f, 11.2f, 17.9f, 15.4f - sw * 0.5f, 17.6f, 19.0f - sw);
+        }
 
         // head
         ellipse(p, 12f, 5.2f, 2.95f, 3.5f, skin, true);
@@ -145,7 +151,8 @@ public class SpriteKit {
         int slFar = adj(sleeve, 78);
 
         // far arm and far leg (behind the body)
-        arm2(p, 12f, 11.2f, 12f - s * 1.3f, 15.4f, 12f - s * 2.6f, 19.0f, slFar);
+        if (f >= 3) arm2(p, 12f, 11.2f, 12f - s * 1.6f, 14.6f, 12f - s * 2.6f, 17.0f, slFar);
+        else arm2(p, 12f, 11.2f, 12f - s * 1.3f, 15.4f, 12f - s * 2.6f, 19.0f, slFar);
         float fkx = 11.8f - s * 1.5f, fax = 11.8f - s * 3.0f;
         float fkn = (-s > 0 || f == 4) ? 23.0f : 25f;     // running: knee lifted on the forward leg
         float fay = (f >= 3) ? runFoot(-s) : ((-s >= 0) ? 30.2f : 29.2f);
@@ -194,7 +201,23 @@ public class SpriteKit {
         px(p, 14, 7, killer ? 0xFF1E0C08 : adj(skin, 60));
 
         // near arm
-        arm2(p, 12f, 11.2f, 12f + s * 1.3f, 15.4f, 12f + s * 2.6f, 19.0f, sleeve);
+        if (f >= 3) arm2(p, 12f, 11.2f, 12f + s * 2.0f, 14.4f, 12f + s * 1.4f, 17.6f, sleeve);
+        else arm2(p, 12f, 11.2f, 12f + s * 1.3f, 15.4f, 12f + s * 2.6f, 19.0f, sleeve);
+    }
+
+    /** Running body: side view leans forward from the hips up; the airborne frame bounces up 1 pixel. */
+    private static void runBody(int[] p, int dir, int f) {
+        if (dir == Sprites.RIGHT) {
+            for (int y = 0; y < 19; y++) {
+                for (int x = W - 2; x >= 0; x--) p[y * W + x + 1] = p[y * W + x];
+                p[y * W] = 0;
+            }
+        }
+        if (f == 4) {
+            for (int y = 0; y < H - 1; y++)
+                for (int x = 0; x < W; x++) p[y * W + x] = p[(y + 1) * W + x];
+            for (int x = 0; x < W; x++) p[(H - 1) * W + x] = 0;
+        }
     }
 
     /** Foot height for a running stride: forward foot lifted, back foot reaching down. */
