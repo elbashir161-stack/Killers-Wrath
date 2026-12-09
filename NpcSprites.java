@@ -6,7 +6,8 @@ import javax.microedition.lcdui.Image;
  */
 public class NpcSprites {
     public static final int W = SpriteKit.W, H = SpriteKit.H;
-    public static final int LOOKS = 12, KIDS = 8;
+    public static final int BASE_LOOKS = 12, KIDS = 8;
+    public static final int LOOKS = BASE_LOOKS + NpcArt.COUNT;   // procedural looks first, then the art looks
     public static Image[][][] looks; // [kind][dir][frame]
     public static Image[][][] kids;
     public static Image[][] dead;    // [kind][0 head right / 1 head left]
@@ -61,7 +62,7 @@ public class NpcSprites {
         kids = new Image[KIDS][4][6];
         dead = new Image[LOOKS][2];
         deadKid = new Image[KIDS][2];
-        for (int k = 0; k < LOOKS; k++) {
+        for (int k = 0; k < BASE_LOOKS; k++) {
             for (int d = 0; d < 4; d++) {
                 for (int f = 0; f < 6; f++) {
                     int[] px = SpriteKit.build(d, f, SK[A_SKIN[k]], A_HAIR[k], A_STYLE[k], A_SHIRT[k], A_PANTS[k], A_FEM[k], false);
@@ -70,6 +71,17 @@ public class NpcSprites {
                     if (d == Sprites.DOWN && f == 0) makeDead(dead[k], px, W, H);
                 }
             }
+        }
+        // art looks: from the sheets in the jar; if a sheet is missing, use a procedural look instead
+        for (int a = 0; a < NpcArt.COUNT; a++) {
+            int k = BASE_LOOKS + a;
+            Image[][] art = NpcArt.load(a);
+            for (int d = 0; d < 4; d++) {
+                for (int f = 0; f < 6; f++) {
+                    looks[k][d][f] = (art != null) ? art[d][f] : looks[a % BASE_LOOKS][d][f];
+                }
+            }
+            dead[k] = dead[a % BASE_LOOKS];
         }
         for (int k = 0; k < KIDS; k++) {
             int kw = W * K_SCALE[k] / 100, kh = H * K_SCALE[k] / 100;

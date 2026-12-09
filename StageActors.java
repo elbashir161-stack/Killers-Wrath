@@ -30,7 +30,7 @@ public class StageActors {
                 if (n < genX.length) {
                     genX[n] = x;
                     genY[n] = y;
-                    genLook[n] = (n * 5 + 3) % NpcSprites.LOOKS;
+                    genLook[n] = NpcSprites.BASE_LOOKS + (n * 5 + 3) % NpcArt.COUNT;
                     n++;
                 }
             }

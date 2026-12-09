@@ -46,7 +46,7 @@ public class NpcManager {
             int r = rnd(100);
             int pers = (r < 10) ? Npc.P_BRAVE : (r < 25) ? Npc.P_COWARD : (r < 40) ? Npc.P_FROZEN
                     : (r < 55) ? Npc.P_PANIC : Npc.P_NORMAL;
-            npcs[i] = new Npc(px, py, rnd(NpcSprites.LOOKS), pers);
+            npcs[i] = new Npc(px, py, NpcSprites.BASE_LOOKS + rnd(NpcArt.COUNT), pers);
             if (i % 6 == 2) {
                 npcs[i].kid = true;
                 npcs[i].look = rnd(NpcSprites.KIDS);
