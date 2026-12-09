@@ -24,12 +24,18 @@ public final class Portrait {
     // background bottom, suit flag, glasses flag
     private static final String[] NAMES = {"jade", "mr_davies", "maya", "priya", "tom", "jamie"};
     private static final int[][] LOOK = {
+        // jade (player): the same dark tone as his sprite
         {0x9A6440, 0x161412, 0, 0xF2F2EE, 0x1E2A4A, 0x2E4A88, 0x18285A, 0, 0},
-        {0x845236, 0x121010, 0, 0xEEEEEA, 0xB02420, 0x3E5088, 0x1C2C60, 1, 1},
-        {0xA87450, 0x1E1412, 2, 0xF2F2EE, 0, 0x44528A, 0x1E2A64, 0, 0},
-        {0xD0A07A, 0x1E1614, 2, 0x9A4A6E, 0, 0x3E5278, 0x1E2C58, 0, 0},
-        {0xB88258, 0x6A4422, 1, 0x8C9CAE, 0, 0x3E4E72, 0x1E2C56, 0, 0},
-        {0x7A4C30, 0x0E0E0E, 3, 0xF2F2EE, 0x1E2A4A, 0x2E4A88, 0x18285A, 0, 0},
+        // mr davies: the in-game teacher (NPC look 2): grey hair, bald on top, olive shirt
+        {0xC4916A, 0x9A9A98, 0, 0x4A5A4A, 0, 0x3E5088, 0x1C2C60, 0, 0},
+        // maya (NPC look 6): long brown hair, grey top
+        {0xD9A982, 0x5A3418, 2, 0x9AA0A6, 0, 0x44528A, 0x1E2A64, 0, 0},
+        // priya (NPC look 7): long black hair, muted burgundy top
+        {0xC4916A, 0x161616, 1, 0x6A3A3A, 0, 0x3E5278, 0x1E2C58, 0, 0},
+        // tom (NPC look 1): brown spiky hair, brown top
+        {0xA66E48, 0x5A3418, 1, 0x6B5A44, 0, 0x3E4E72, 0x1E2C56, 0, 0},
+        // jamie (NPC look 3): dark hair, cream top
+        {0x6E4630, 0x161616, 1, 0xD8D2C4, 0, 0x2E4A88, 0x18285A, 0, 0},
     };
 
     private static int[] lookOf(String who) {
