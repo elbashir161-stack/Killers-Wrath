@@ -70,6 +70,14 @@ public class VehicleManager {
     public void update(Player k) {
         if (list.length == 0) return;
         tick++;
+        // move on any traffic car that has reached the edge or got stuck (one per tick)
+        for (int i = 0; i < list.length; i++) {
+            Vehicle c = list[i];
+            if (c != null && c.ai && !c.driven && c.recycle) {
+                placeTraffic(c, k);
+                break;
+            }
+        }
         if (tick % 4 != 0) return;
         Vehicle v = list[(tick / 4) % list.length];
         if (v.driven) return;

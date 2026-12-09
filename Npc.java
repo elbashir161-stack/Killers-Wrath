@@ -37,6 +37,7 @@ public class Npc {
     private int pause = 0;          // standing still between strolls
     private int tx, ty;            // current stroll target
     private boolean hasTarget = false;
+    private boolean moveX = true;     // the axis this trip is currently walking along
     private int stuck = 0;
     private int animTick = 0;
     private int insideTimer = 0;
@@ -150,10 +151,28 @@ public class Npc {
         speed = 1;
     }
 
+    /** A moving car close to this person (look both ways before stepping off the kerb). */
+    private boolean carComing(World w) {
+        if (w.vehicles == null) return false;
+        Vehicle[] list = w.vehicles.list;
+        for (int i = 0; i < list.length; i++) {
+            Vehicle v = list[i];
+            if (v == null || !v.ai || v.sp <= 0) continue;
+            int dx = v.x - x, dy = v.y - y;
+            if (dx * dx + dy * dy < 56 * 56) return true;
+        }
+        return false;
+    }
+
     private void stroll(NpcManager m, World w) {
         frame = 0;
         if (pause > 0) {
             pause--;
+            return;
+        }
+        // a car is close: wait for it to pass rather than walking into the road
+        if (carComing(w)) {
+            pause = 6;
             return;
         }
         if (!hasTarget && !pickTarget(w)) {
@@ -166,8 +185,11 @@ public class Npc {
             stopAndLook(m);
             return;
         }
+        // keep to one axis until that axis is level with the target, then switch to the other
+        if (moveX && dx == 0) moveX = false;
+        if (!moveX && dy == 0) moveX = true;
         boolean moved;
-        if (abs(dx) >= abs(dy)) {
+        if (moveX) {
             moved = moveTo(w, x + sgn(dx), y) || moveTo(w, x, y + sgn(dy));
         } else {
             moved = moveTo(w, x, y + sgn(dy)) || moveTo(w, x + sgn(dx), y);
@@ -195,6 +217,7 @@ public class Npc {
             if (abs(px - x) + abs(py - y) < 24) continue;
             tx = px;
             ty = py;
+            moveX = abs(px - x) >= abs(py - y);
             hasTarget = true;
             return true;
         }

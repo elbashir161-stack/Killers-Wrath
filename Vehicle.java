@@ -110,14 +110,14 @@ public class Vehicle {
         if (blockedAhead(w, vm, npcs, pl, plOnFoot)) {
             sp -= 24;
             if (sp < 0) sp = 0;
-            if (++waitT > 500) recycle = true;
+            if (++waitT > 120) recycle = true;     // stuck behind something: move this car on
         } else {
             waitT = 0;
             if (sp < aiSpeed) sp += 3; else if (sp > aiSpeed) sp -= 3;
         }
         junctionLogic();
         move(w, vm);
-        if (x < 40 || y < 40 || x > w.mw * World.TS - 40 || y > w.mh * World.TS - 40) recycle = true;
+        if (x < 120 || y < 120 || x > w.mw * World.TS - 120 || y > w.mh * World.TS - 120) recycle = true;
     }
 
     private boolean blockedAhead(World w, VehicleManager vm, NpcManager npcs, Player pl, boolean plOnFoot) {
