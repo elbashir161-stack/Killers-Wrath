@@ -13,8 +13,9 @@ jobs:
         run: |
           mkdir libs
           B=https://repo1.maven.org/maven2/org/microemu
-          curl -fL -o libs/cldc.jar $B/microemu-cldc/2.0.4/microemu-cldc-2.0.4.jar
-          curl -fL -o libs/midp.jar $B/microemu-midp/2.0.4/microemu-midp-2.0.4.jar
+          RETRY="--retry 6 --retry-delay 30 --retry-all-errors --retry-max-time 300"
+          curl -fL $RETRY -o libs/cldc.jar $B/microemu-cldc/2.0.4/microemu-cldc-2.0.4.jar
+          curl -fL $RETRY -o libs/midp.jar $B/microemu-midp/2.0.4/microemu-midp-2.0.4.jar
       - name: Compile
         run: |
           mkdir -p build/classes
