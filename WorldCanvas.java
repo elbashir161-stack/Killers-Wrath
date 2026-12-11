@@ -98,7 +98,8 @@ public class WorldCanvas extends GameCanvas implements Runnable {
     private void attach(World w, boolean starters) {
         boolean isCity = (w.area == World.CITY);
         boolean isGreen = (w.area == World.GREEN);
-        VehicleManager vm = new VehicleManager(w, player, isCity ? 56 : 0, isCity && starters, isCity ? 14 : 0);
+        // no traffic: vehicles are removed from the city for now (parked cars and drivable cars are off)
+        VehicleManager vm = new VehicleManager(w, player, 0, false, 0);
         w.vehicles = vm;
         NpcManager nm = new NpcManager(w, player, isCity ? 36 : isGreen ? 30 : 0);
         w.npcs = nm;

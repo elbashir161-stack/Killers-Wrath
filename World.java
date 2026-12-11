@@ -845,6 +845,15 @@ public class World {
                 else tiles[B0 + s * PARTS + p] = facade(s, p);
             }
         }
+        if (area == CITY || area == GREEN) {
+            // the town's ground: new textured tiles replace the older ones above
+            int[] ground = {GRASS, GRASS2, GRASS3, TREE, ISLAND, PATH, SIDEWALK, SIDEWALK2, PLAZA,
+                    ZEBRA_V, ZEBRA_H, ROAD_VY, ROAD_VW, ROAD_HY, ROAD_HW, ROAD, ROAD_B, ROAD_C, PARKING};
+            for (int i = 0; i < ground.length; i++) {
+                Image im = CityArt.make(ground[i], i % 3);
+                if (im != null) tiles[ground[i]] = im;
+            }
+        }
         for (int i = 0; i < 1024; i++) if (tiles[i] == null) tiles[i] = tiles[GRASS];
     }
 
