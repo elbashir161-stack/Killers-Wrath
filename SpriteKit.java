@@ -1,3 +1,5 @@
+import javax.microedition.lcdui.Image;
+
 /**
  * Draws human figures (24 x 34) from limbs instead of boxes: oval head, short neck, tapered torso,
  * slim arms and legs that bend while walking, shoes, shading and a dark outline.
@@ -36,7 +38,8 @@ public class SpriteKit {
         hair = hairC;
         style = hairStyle;
         shirt = shirtC;
-        female = fem;
+        // One body for every human. The fem flag does not change the torso or legs.
+        female = false;
         killer = isKiller;
         longSleeve = isKiller || ((shirtC & 0xFF) % 2 == 0);
         sleeve = longSleeve ? adj(shirtC, 92) : shirtC;
@@ -47,6 +50,7 @@ public class SpriteKit {
         if (dir == Sprites.RIGHT) side(p, f);
         else frontBack(p, f, dir == Sprites.DOWN);
         if (f >= 3) runBody(p, dir, f);
+        p = remapBody(p);
         return outline(p);
     }
 
@@ -74,7 +78,7 @@ public class SpriteKit {
             torso(p, 12f, 10, 18, 4.1f, 3.0f, 3.3f, shirt);
             torso(p, 12f, 18, 22, 3.6f, 4.2f, 4.8f, pants);            // skirt
         } else {
-            float sh = killer ? 5.5f : 4.9f;
+            float sh = 5.5f;   // killer reference width for everyone
             torso(p, 12f, 10, 19, sh, sh - 1.0f, sh - 1.4f, shirt);
             hline(p, 12f, 19, sh - 1.4f, belt);
         }
@@ -165,7 +169,7 @@ public class SpriteKit {
             torso(p, 12.1f, 10, 18, 2.9f, 2.4f, 2.6f, shirt);
             torso(p, 12.1f, 18, 22, 2.8f, 3.4f, 3.9f, pants);
         } else {
-            float sh = killer ? 3.2f : 2.9f;
+            float sh = 3.2f;   // killer reference width for everyone
             torso(p, 12.1f, 10, 19, sh, sh - 0.2f, sh - 0.4f, shirt);
             hline(p, 12.1f, 19, sh - 0.4f, belt);
         }
@@ -223,6 +227,65 @@ public class SpriteKit {
     /** Foot height for a running stride: forward foot lifted, back foot reaching down. */
     private static float runFoot(float s) {
         return (s > 0) ? 28.8f : (s < 0 ? 31.0f : 29.6f);
+    }
+
+
+    // ---- proportions: match the Killer reference (33 rows of figure, 12-row head, waist at row 25) ----
+    // The drawing above uses the old layout (head 1.7..8.7, hips 19.5, feet 31.4). This maps it onto
+    // the reference rows: head 2..14, shoulders about 18, waist 24, feet ending at 32. Row 33 stays empty
+    // like the Killer's frame. The head is also widened a little so it is not too narrow for the new height.
+    private static final float OLD_HEAD_TOP = 1.7f, OLD_CHIN = 8.7f, OLD_HIP = 19.5f, OLD_FEET = 31.4f;
+    private static final float NEW_HEAD_TOP = 2f, NEW_CHIN = 15f, NEW_WAIST = 25f, NEW_FEET = 33f;
+    private static final float HEAD_WIDEN = 1.4f, HEAD_CX = 12f;
+
+    private static float toOld(float y) {
+        if (y < NEW_HEAD_TOP) return y * (OLD_HEAD_TOP / NEW_HEAD_TOP);
+        if (y < NEW_CHIN) return OLD_HEAD_TOP + (y - NEW_HEAD_TOP) * (OLD_CHIN - OLD_HEAD_TOP) / (NEW_CHIN - NEW_HEAD_TOP);
+        if (y < NEW_WAIST) return OLD_CHIN + (y - NEW_CHIN) * (OLD_HIP - OLD_CHIN) / (NEW_WAIST - NEW_CHIN);
+        return OLD_HIP + (y - NEW_WAIST) * (OLD_FEET - OLD_HIP) / (NEW_FEET - NEW_WAIST);
+    }
+
+    private static int[] remapBody(int[] src) {
+        int[] o = new int[W * H];
+        for (int y = 0; y < H; y++) {
+            float cy = y + 0.5f;
+            int sy = (int) Math.floor(toOld(cy));
+            if (sy < 0 || sy >= H) continue;
+            for (int x = 0; x < W; x++) {
+                float cx = x + 0.5f;
+                if (cy < NEW_CHIN) cx = HEAD_CX + (cx - HEAD_CX) / HEAD_WIDEN;
+                int sx = (int) Math.floor(cx);
+                if (sx < 0 || sx >= W) continue;
+                o[y * W + x] = src[sy * W + sx];
+            }
+        }
+        return o;
+    }
+
+    /**
+     * Reproportions an image frame from the atlas (the Killer's sheets) to the reference layout:
+     * head rows 2..14, waist 25, feet to row 33. Atlas head is rows 0..10 and legs start at row 25.
+     */
+    public static Image reproportion(Image src) {
+        int[] s = new int[W * H];
+        src.getRGB(s, 0, W, 0, 0, W, H);
+        int[] o = new int[W * H];
+        for (int y = 0; y < H; y++) {
+            float cy = y + 0.5f;
+            int sy = (int) Math.floor(atlasToOld(cy));
+            if (sy < 0 || sy >= H) continue;
+            for (int x = 0; x < W; x++) {
+                o[y * W + x] = s[sy * W + x];
+            }
+        }
+        return Image.createRGBImage(o, W, H, true);
+    }
+
+    private static float atlasToOld(float y) {
+        if (y < 2f) return 0f;
+        if (y < 15f) return (y - 2f) * 10.5f / 13f;      // head: atlas 0..10.5 -> reference 2..15
+        if (y < 25f) return 10.5f + (y - 15f) * 7.5f / 10f; // torso: atlas 10.5..18 -> reference 15..25
+        return 18f + (y - 25f) * 15f / 8f;                  // legs: atlas 18..33 -> reference 25..33
     }
 
     // ---------------- parts ----------------

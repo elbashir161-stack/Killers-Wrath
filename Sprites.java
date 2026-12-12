@@ -24,6 +24,10 @@ public class Sprites {
                 }
                 killer[d][0] = Image.createImage(idle, 0, r * H, W, H, 0);   // standing still
             }
+            // match the NPCs: same reference proportions as the rest of the people
+            for (int d = 0; d < 4; d++)
+                for (int f = 0; f < 6; f++)
+                    killer[d][f] = SpriteKit.reproportion(killer[d][f]);
             return;
         }
         // fallback: the drawn sprite, if the art is missing
